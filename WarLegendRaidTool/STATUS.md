@@ -41,8 +41,10 @@ Pas dans le zip des releases.
 - **Version 1.41.67** = icône de rôle (01/12, commit `1f81860`) + ce qui précède. **Verrou de release levé par
   l utilisateur pour cette version** (demande « fait la maj nécessaire push et release », 04/12). Vérifié : check 0,
   smoke vert (2 passes, 109 / 112 contrôles), `--bg` 59 / 59, `--open-world` 51 / 51, wow-api 0 nouveau, relecture
-  wow-reviewer, `sync.sh` (voir ci-dessous). Commits : `1f81860` (rôle), `c89a18b` (veille), puis le commit de release
-  (tag `v1.41.67`). **Rien testé en jeu.**
+  wow-reviewer (1 point repris : le repli des doublons Alts compare `seen`, l entrée la plus récente gagne), `sync.sh`
+  9 copiés 0 sauté. Commits : `1f81860` (rôle), `c89a18b` (veille), `7885cc2` (release, tag `v1.41.67`, CI verte avant le
+  tag, release publiée avec le zip et `release.json`). **Rien testé en jeu** ; le repli des doublons n a tourné nulle part
+  (le banc ne couvre que `Key()`) : il réécrit les données Alts des deux comptes à la prochaine connexion.
 - **À tester en jeu** : `/reload`, `/wl bugs` ; Guilde > Mes personnages : une seule ligne par personnage, royaume affiché,
   « Ce royaume uniquement » ; InviteTool « Battle.net » coché, un ami chuchote le mot-clé ; `/wl layer` ; un CdB (icônes de
   rôle, portée).
