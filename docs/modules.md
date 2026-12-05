@@ -16,7 +16,7 @@ Read only the part about the file you are changing. The rules that always apply 
   Trinket / DR tracking is NOT possible in battlegrounds (the client hides that data there).
   LibStub and CallbackHandler come from the main addon's `Libs/` (one copy for the four addons, `Libs/README.txt`); a
   library added for several addons goes there, in the main `.toc`. A library only this addon uses stays in its own
-  `Libs/` (its `.toc`), so it costs nothing until the addon loads: LibRangeCheck-3.0 (38, Forever spell lists; it reads
+  `Libs/` (its `.toc`), so it costs nothing until the addon loads: LibRangeCheck-3.0 (39, Forever spell lists; it reads
   the spellbook again at every `SPELLS_CHANGED` and keeps a 5 s ticker). Range: the game's own checks first
   (`WarLegendPvP.GameRangeCheck`), LibRangeCheck when they give no answer.
   Work per frame (Alterac, 80 buttons): no OnUpdate per button. `WarLegendPvP.Spread(parent, period, getList, fn)` (`Main.lua`)

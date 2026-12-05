@@ -132,7 +132,21 @@ local bnEv = W.On("CHAT_MSG_BN_WHISPER", function(...)
     if project and WOW_PROJECT_ID and project ~= WOW_PROJECT_ID then return end
     local realm = realmName and realmName:gsub("%s", "") or ""
     local myRealm = (GetRealmName and GetRealmName() or ""):gsub("%s", "")
-    if realm ~= "" and realm ~= myRealm then name = name .. "-" .. realm end
+    -- same realm? Blizzard's own code asks C_BattleNet.IsGameAccountOnSameRealm since build 71037 (realm names are ""
+    -- on Forever since the hotfix of 20/11/2026); the old comparison when the client has no such function
+    local same
+    if C_BattleNet.IsGameAccountOnSameRealm then
+        local id = W.Safe(game.gameAccountID)
+        if id then
+            local ok, r = pcall(C_BattleNet.IsGameAccountOnSameRealm, id)
+            if ok then same = W.Safe(r) end
+        end
+    end
+    if same == nil then same = realm == "" or realm == myRealm end
+    if not same then
+        if realm == "" then return end -- another realm but no name for it: a bare name could reach another player
+        name = name .. "-" .. realm
+    end
     InviteFromKeyword(name)
 end, nil, true)
 

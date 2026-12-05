@@ -43,7 +43,7 @@
             "kind": "text",
             "url": "https://raw.githubusercontent.com/WeakAuras/LibRangeCheck-3.0/master/LibRangeCheck-3.0/LibRangeCheck-3.0.lua",
             "pattern": "local MINOR_VERSION = (\\d+)",
-            "reviewed": "38",
+            "reviewed": "39",
             "local": { "file": "WarLegendRaidTool_PvP/Libs/LibRangeCheck-3.0.lua", "pattern": "local MINOR_VERSION = (\\d+)" }
         },
         {
@@ -76,7 +76,7 @@
             "kind": "github-issues-new",
             "repo": "ClassicWoWCommunity/forever-bugs",
             "pattern": "addon|add-on|\\bAPI\\b|taint|secret|protected|\\bLua\\b|\\bC_[A-Z]",
-            "reviewed": "352"
+            "reviewed": "536"
         },
         {
             "name": "Luacheck",

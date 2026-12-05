@@ -464,8 +464,11 @@ local accountInfo = C_BattleNet and C_BattleNet.GetAccountInfoByID
 C_BattleNet = C_BattleNet or {}
 C_BattleNet.GetAccountInfoByID = function(id)
     return { gameAccountInfo = { isOnline = true, characterName = string.format("Bnfriend%d", id), wowProjectID = WOW_PROJECT_ID,
-        realmName = M.player.realm } }
+        realmName = M.player.realm, gameAccountID = id } }
 end
+-- the game's own answer since build 71037 (realm names are "" on Forever): a friend playing on my realm
+local sameRealm = C_BattleNet.IsGameAccountOnSameRealm
+C_BattleNet.IsGameAccountOnSameRealm = function(id) return id ~= nil end
 -- bad: what is not allowed, by kind (action, chat line, slow line, missing checkbox)
 local chat = { events = #CHAT_EVENTS, sent = 0, worst = 0, chatOk = 0, actionsOk = 0, bad = {}, badChat = {}, badActions = {}, first = {} }
 report.chatLines = chat
@@ -530,6 +533,7 @@ cur.ev, cur.from, cur.on, cur.char = "(after the lines)", "?", false, nil
 M.Advance(15, 0.5) -- what is still queued
 M.Sensitive = sensitive
 C_BattleNet.GetAccountInfoByID = accountInfo
+C_BattleNet.IsGameAccountOnSameRealm = sameRealm
 -- actions: InviteUnit of the sender of a whisper while InviteTool is on, 30 s apart per sender (ConvertToRaid before it
 -- for a guild member)
 local inGuild, lastInvite = {}, {}
@@ -1253,6 +1257,24 @@ do
     ClickCheck("Invite on keyword whisper", false)
     Check("InviteTool: 201 senders do not reset the 30 s per sender, 200 at most, the ones past it are forgotten", again == 1 and all == 200 and later == 2 and newcomer == 1,
         string.format("invited %d time(s) within 30 s, %d senders in all, %d after them, newcomer %d", again, all, later, newcomer))
+
+    -- Alts: GetRealmName() "" (WoW Forever since Blizzard's hotfix of 20/11/2026) keeps writing the entry made with the
+    -- realm instead of making a second one ("Name-") and never blanks its realm
+    local chars, myName, realm0 = W.db.alts and W.db.alts.chars, W.UnitDisplayName("player"), M.player.realm
+    local key0 = myName .. "-" .. realm0
+    local had = chars and chars[key0] and chars[key0].realm
+    M.player.realm = ""
+    M.Fire("PLAYER_ENTERING_WORLD", false, true)
+    M.Fire("PLAYER_MONEY")
+    local nEntries, blank = 0, nil
+    for k, c in pairs(chars or {}) do
+        nEntries = nEntries + 1
+        if k:sub(-1) == "-" or c.realm == "" then blank = k end
+    end
+    M.player.realm = realm0
+    Check("Alts: an empty realm name keeps the character's entry (no \"Name-\" twin, realm kept)",
+        had == realm0 and not blank and nEntries > 0 and chars[key0] and chars[key0].realm == realm0,
+        string.format("realm before %s, entries %d, blank key %s, realm now %s", tostring(had), nEntries, tostring(blank), tostring(chars and chars[key0] and chars[key0].realm)))
 
     local function Answers(name, from)
         local n = 0

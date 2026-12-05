@@ -15,6 +15,17 @@ Releases et les tags git.
 - Cadres de champ de bataille : dès qu'un rôle est connu, les joueurs sont rangés soigneurs, puis tanks, puis DPS
   (avant : par classe et par nom seulement).
 
+### Corrigé
+- Mes personnages : depuis le correctif Blizzard du 20/11, WoW Forever ne donne plus le nom du royaume ; chaque personnage
+  revu depuis apparaissait deux fois (une ligne « Nom- » neuve, sans sa banque ni son courrier). La ligne d'origine est
+  gardée et complétée, le doublon disparaît au chargement ; « Ce royaume uniquement » ne cache plus rien quand le royaume
+  est inconnu.
+- Invitation sur mot-clé Battle.net : le jeu est interrogé sur « même royaume » (fonction ajoutée au build 71037) au lieu
+  de comparer des noms de royaume désormais vides ; un ami d'un autre royaume dont le royaume n'est pas connu n'est plus
+  invité (le nom nu pouvait viser un autre joueur).
+- Cadres de champ de bataille : bibliothèque de portée LibRangeCheck mise à jour (39) : un GUID secret ne la fait plus
+  échouer (clé de cache sur l'unité, comme sur le client principal).
+
 ## 1.41.66 (16/11/2026)
 
 ### Corrigé

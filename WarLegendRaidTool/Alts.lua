@@ -56,9 +56,22 @@ local BANK_FIRST = Enum and Enum.BagIndex and Enum.BagIndex.CharacterBankTab_1
 local BANK_LAST = Enum and Enum.BagIndex and (Enum.BagIndex.CharacterBankTab_9 or Enum.BagIndex.CharacterBankTab_6)
 local NumSlots = (C_Container and C_Container.GetContainerNumSlots) or GetContainerNumSlots
 
--- "First Surname-Realm" on Forever (two alts may share a first name), "Name-Realm" elsewhere
+-- "First Surname-Realm" on Forever (two alts may share a first name), "Name-Realm" elsewhere. Since Blizzard's hotfix of
+-- 20/11/2026 GetRealmName() is "" on Forever (seen in the saved data of both accounts, 4/12): the entry made with the
+-- realm keeps the character (its bank and mailbox), same name and class, the one seen last when two realms have it
 local function Key()
-    return (W.UnitDisplayName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "?")
+    local name, realm = W.UnitDisplayName("player") or "?", GetRealmName and GetRealmName() or "?"
+    if realm == "" and db and name ~= "?" then
+        local class, found, foundKey = W.UnitClassToken("player")
+        for key, c in pairs(db.chars) do
+            if type(c) == "table" and c.name == name and c.realm and c.realm ~= "" and (not class or c.class == class)
+                and (not found or (c.seen or 0) > (found.seen or 0)) then
+                found, foundKey = c, key
+            end
+        end
+        if foundKey then return foundKey end
+    end
+    return name .. "-" .. realm
 end
 
 local function Char()
@@ -100,7 +113,8 @@ local function Snapshot()
     local c = Char()
     c.name = W.UnitDisplayName("player") or "?"
     c.full = W.UnitFullName("player") or c.full -- full identity ("First Surname" on Forever), for the guild bank
-    c.realm = GetRealmName and GetRealmName() or "?"
+    local realm = GetRealmName and GetRealmName() or "?"
+    if realm ~= "" or not c.realm then c.realm = realm end -- "" (Forever, see Key) never replaces the realm kept
     c.class = W.UnitClassToken("player")
     c.faction = UnitFactionGroup and UnitFactionGroup("player") or nil
     c.level = W.Safe(UnitLevel("player")) or c.level
@@ -197,6 +211,26 @@ W.OnReady(function()
     db = W.DB("alts", { realmOnly = false, sort = "gold" })
     if type(db.chars) ~= "table" then db.chars = {} end
     if type(db.names) ~= "table" then db.names = {} end
+    -- Forever since Blizzard's hotfix of 20/11/2026: GetRealmName() is "", so 1.41.66 made a second entry "Name-" for a
+    -- character already kept as "Name-Realm". Folded into that one field by field (it holds the bank and the mailbox;
+    -- the newer entry's scalars and filled tables win), then forgotten: Key() finds the old entry from now on
+    for key, c in pairs(db.chars) do
+        if type(c) == "table" and c.realm == "" and key:sub(-1) == "-" then
+            local old
+            for k2, c2 in pairs(db.chars) do
+                if k2 ~= key and type(c2) == "table" and c2.name == c.name and c2.realm and c2.realm ~= ""
+                    and (not c.class or c2.class == c.class) and (not old or (c2.seen or 0) > (old.seen or 0)) then
+                    old = c2
+                end
+            end
+            if old then
+                for field, v in pairs(c) do
+                    if field ~= "key" and field ~= "realm" and (type(v) ~= "table" or next(v) ~= nil) then old[field] = v end
+                end
+                db.chars[key] = nil
+            end
+        end
+    end
     -- item names are only kept for items someone still holds: the file never grows without limit
     local count = 0
     for _ in pairs(db.names) do count = count + 1 end
@@ -267,8 +301,9 @@ end
 
 local function CharList()
     local list, realm = {}, GetRealmName and GetRealmName()
+    if realm == "" then realm = nil end -- the game does not say the realm (Forever): "this realm only" cannot filter
     for key, c in pairs(db.chars) do
-        if c.name and (not db.realmOnly or c.realm == realm) then
+        if c.name and (not db.realmOnly or not realm or c.realm == realm) then
             c.key = key
             list[#list + 1] = c
         end

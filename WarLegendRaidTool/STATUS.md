@@ -3,7 +3,50 @@
 État du travail, mis à jour à la fin de chaque session (voir `AGENTS.md`). Le plus récent en haut.
 Pas dans le zip des releases.
 
-## Maintenant (01/12) : icône de rôle (tank / soigneur) sur les cadres de CdB, pas commité, pas de version
+## Veille 04/12/2026 (builds 71091, 71139, 71309 ; Interface 16001) et version 1.41.67
+
+- **Build / Interface** : `wowf` = 1.60.1.71309 (issue 38 ; le PC a encore 71139), Interface 16001 = les .toc, rien à changer.
+  Gethe/wow-ui-source `forever` `e52e9b1` (71309) : 3 commits depuis `734f065` (71037, dernière veille lue ; 71091 et
+  71139 n avaient pas été lues), 15 fichiers, diff lu en entier. `wow-api check --update` : 0 nouveau (cache à 71309).
+- **[Code Blizzard] API** : un seul ajout, le prédicat `RequiresPlayerPositionAccess` sur `C_Navigation.GetDistance`
+  (« ne renvoie rien si la position du joueur sur la carte est restreinte ») ; `SuperTrackedFrame` gère le nil. Pas
+  utilisé chez nous (grep `C_Navigation` : rien ; HereBeDragons lit `C_Map.GetPlayerMapPosition`, déjà nil en instance).
+  Le reste : manette (`PVPReadyDialog`, carte du monde), courrier (C.O.D.), liste de recettes, boutique, écran de connexion :
+  rien de notre côté.
+- **Royaume vide (correctif Blizzard du 20/11, Forever seulement, note WoWUIDev relayée)** : `GetRealmName`, `GetRealmID`
+  et les infos de compte Battle.net renvoient « » / 0. **Confirmé dans les données du jeu** : `Alts` avait une 2e entrée
+  « Vulcan Shadex- » (royaume « », vue 04/12) à côté de « Vulcan Shadex-CAMWOW EU5 Realm 8 PvP », pareil sur l autre compte
+  (« Vulcan Summoning- »). Corrigé (`Alts.lua`) : `Key()` reprend l entrée faite avec le royaume (même nom et classe, la
+  plus récente), `Snapshot` n écrase jamais un royaume gardé par « », « Ce royaume uniquement » ne filtre pas quand le
+  royaume est inconnu, les doublons « Nom- » existants sont fondus dans l ancienne entrée au chargement (scalaires et
+  tables non vides du doublon, `key` / `realm` exclus) puis supprimés. `SimExport` (royaume « » dans l export) et
+  `W.MyRealm` (clés Forever sans royaume) : pas touchés. Banc : un contrôle « Alts » (royaume « », pas de jumeau).
+- **InviteTool** (correctif proposé par la veille 71037, appliqué) : `C_BattleNet.IsGameAccountOnSameRealm(gameAccountID)`
+  sous `pcall` quand la fonction existe, sinon l ancienne comparaison ; autre royaume sans nom de royaume = pas d invitation.
+  Banc : la fausse `C_BattleNet` répond vrai, `gameAccountID` fourni.
+- **Dépendances** : LibRangeCheck-3.0 38 → 39 appliqué à la main (clé de cache sur l unité dès que le GUID est secret,
+  `isMidnight` retiré ; issue 23), `watch.json` 39. forever-bugs 536 (GCD secret en combat : `RaidCooldowns` `SpellCD`
+  gère déjà le secret) → `reviewed` 536 (issue 29) ; 595 (cadres de raid Blizzard qui bougent avec « familiers ») : jeu, pas
+  nous. PR 26 (dependabot, `action-gh-release` 3.0.4) **pas fusionnée** (elle change l action de release : à part).
+  Issues build-watch 24-38 laissées ouvertes comme avant.
+- **Hotfix des GUID (layers)** : toujours pas confirmé (forum US, Wowhead, issue BrokerAnything 6 : « upcoming » ;
+  messages Hotfixes du 1er, 3 et 4/12 : rien sur l API). Le journal `layers` sauvé (04/12, BRD / Gorges) n a que des
+  « (was ?) » : à vérifier en jeu (`/wl layer`, `/dump UnitGUID("target")` sur une créature). Rien codé (règle : se
+  dégrader, pas contourner ; Layers affiche « ? » si le motif ne lit plus rien).
+- **Erreurs en jeu (`forever-report`)** : 0 erreur de nos addons sur le compte 1 ; compte 2 : « attempted to iterate a
+  table that cannot be accessed while tainted (execution tainted by WarLegendRaidTool) » **x56142** le 28/11 (session 541,
+  pile et locaux vides : impossible à situer ; pas revu depuis) et `FloatingChatFrame.lua:968` lineID secret x10 (le même
+  avec TSM et LFGForever : bug Blizzard du signalement de joueur, dernier addon ayant teinté). 7 `LayerSwap` WHISPER
+  refusés d inconnus = l audit fait son travail. À surveiller : `/wl bugs` après un CdB.
+- **Version 1.41.67** = icône de rôle (01/12, commit `1f81860`) + ce qui précède. **Verrou de release levé par
+  l utilisateur pour cette version** (demande « fait la maj nécessaire push et release », 04/12). Vérifié : check 0,
+  smoke vert (2 passes, 109 / 112 contrôles), wow-api 0 nouveau, `--bg` et `--open-world` : voir le commit de release.
+  **Rien testé en jeu.**
+- **À tester en jeu** : `/reload`, `/wl bugs` ; Guilde > Mes personnages : une seule ligne par personnage, royaume affiché,
+  « Ce royaume uniquement » ; InviteTool « Battle.net » coché, un ami chuchote le mot-clé ; `/wl layer` ; un CdB (icônes de
+  rôle, portée).
+
+## 01/12 : icône de rôle (tank / soigneur) sur les cadres de CdB (commit `1f81860`, dans 1.41.67)
 
 - **Demande** : savoir sur les cadres alliés et ennemis qui est tank / soigneur / DPS, petite icône pour tank et soigneur
   seulement.
