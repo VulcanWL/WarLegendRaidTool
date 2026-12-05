@@ -188,6 +188,9 @@ function power:AttachToPlayerButton(playerButton)
 		end
 		if t then powerToken = t.Ressource end
 
+		-- WarLegend: the class default only while no unit gave the real power (a role known later re-applies the
+		-- settings: a druid in bear form went back to the mana colour until the next UNIT_DISPLAYPOWER)
+		if self.powerToken and not playerDetails.isFakePlayer then return end
 
 		self:CheckForNewPowerColor(powerToken)
 	end

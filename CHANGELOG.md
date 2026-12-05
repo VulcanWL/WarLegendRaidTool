@@ -6,6 +6,15 @@ Releases et les tags git.
 
 ## Prochaine version
 
+### Ajouté
+- Cadres de champ de bataille : une petite icône de rôle sur les tanks et les soigneurs, chez les alliés comme chez les
+  ennemis (rien pour les DPS). Le rôle vient du tableau des scores et du rôle de groupe : sans rôle donné par le jeu,
+  pas d'icône. Case « Rôle » de l'onglet pour la couper ; le mode test en montre.
+
+### Modifié
+- Cadres de champ de bataille : dès qu'un rôle est connu, les joueurs sont rangés soigneurs, puis tanks, puis DPS
+  (avant : par classe et par nom seulement).
+
 ## 1.41.66 (16/11/2026)
 
 ### Corrigé

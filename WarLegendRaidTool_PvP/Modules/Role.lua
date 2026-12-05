@@ -38,9 +38,19 @@ local role = WarLegendPvP:NewButtonModule({
 	moduleName = "Role",
 	localizedModuleName = ROLE,
 	defaultSettings = defaultSettings,
-	enabledInThisExpansion = not not GetSpecializationRole,
+	-- WarLegend: on WoW Forever too (no spec data there: the role is PlayerDetails.PlayerRole, read from the
+	-- scoreboard and the group, see RoleOfScore / RoleOfUnit in Main.lua)
+	enabledInThisExpansion = true,
 	attachSettingsToButton = true
 })
+
+-- WarLegend: an icon for tanks and healers only (a damage dealer or an unknown role shows nothing). The small role
+-- atlases Blizzard's own code uses (PVPMatchTable.lua, CommunitiesUtil.lua) when the client has them, else the old
+-- texture file
+local ROLE_ATLAS = { TANK = "roleicon-tiny-tank", HEALER = "roleicon-tiny-healer" }
+local function HasAtlas(atlas)
+	return C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(atlas) ~= nil
+end
 
 function role:AttachToPlayerButton(playerButton)
 	playerButton.Role = CreateFrame("Frame", nil, playerButton)
@@ -50,14 +60,23 @@ function role:AttachToPlayerButton(playerButton)
 	playerButton.Role.ApplyAllSettings = function(self)
 		if not self.config then return end
 		local playerDetails = playerButton.PlayerDetails
-		if not playerDetails then return end
-		local specData = playerButton:GetSpecData()
-		if specData then
-			if specData.roleID then
-				self.Icon:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES")
-				self.Icon:SetTexCoord(GetTexCoordsForRoleSmallCircle(specData.roleID))
-			end
+		local playerRole = playerDetails and playerDetails.PlayerRole
+		local atlas = ROLE_ATLAS[playerRole or ""]
+		if not atlas then
+			self.Icon:Hide() -- (also the icon of the player this button showed before)
+			return
 		end
+		if self.Icon.SetAtlas and HasAtlas(atlas) then
+			self.Icon:SetAtlas(atlas)
+		else
+			self.Icon:SetTexture("Interface\\LFGFrame\\UI-LFG-ICON-PORTRAITROLES")
+			self.Icon:SetTexCoord(GetTexCoordsForRoleSmallCircle(playerRole))
+		end
+		self.Icon:Show()
+	end
+
+	playerButton.Role.Reset = function(self)
+		self.Icon:Hide()
 	end
 	return playerButton.Role
 end

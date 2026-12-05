@@ -3,6 +3,29 @@
 État du travail, mis à jour à la fin de chaque session (voir `AGENTS.md`). Le plus récent en haut.
 Pas dans le zip des releases.
 
+## Maintenant (01/12) : icône de rôle (tank / soigneur) sur les cadres de CdB, pas commité, pas de version
+
+- **Demande** : savoir sur les cadres alliés et ennemis qui est tank / soigneur / DPS, petite icône pour tank et soigneur
+  seulement.
+- **Fait** : le module `Modules/Role.lua` existait mais était éteint sur Forever (il lisait la spé, absente). Allumé
+  partout ; le rôle est `PlayerDetails.PlayerRole`, lu par `WarLegendPvP.RoleOfScore` (`roleAssigned` du tableau des
+  scores : 2 tank, 4 soigneur, 8 DPS ; secret = rien) pour les deux camps et `RoleOfUnit` (`UnitGroupRolesAssigned`) pour
+  le groupe : tank / soigneur du groupe d abord, sinon le tableau, sinon le groupe (`Main.lua`, `Mainframe.lua`).
+  Relecture wow-reviewer : 4 points repris (couleur de la barre d énergie gardée quand le rôle arrive, `Power.lua` ;
+  rôles gardés effacés à l écran de chargement ; rôle du tableau relu à chaque mise à jour ; tri dit au CHANGELOG).
+  Rôle connu gardé quand une lecture n en donne plus ; rôle
+  inconnu trié comme DPS (ordre de tri valide) ; le rôle compte dans « même tableau » / « même raid ». Icône : atlas
+  `roleicon-tiny-tank` / `-healer` si le client les a, sinon `UI-LFG-ICON-PORTRAITROLES`. Mode test : 2-3 soigneurs,
+  0-1 tank. Effet de bord voulu par le code d origine : soigneurs puis tanks en haut de la liste dès qu un rôle est connu.
+- **Vérifié** : check 0, `smoke --bg` 59 / 59 (2 contrôles neufs), smoke normal (2 passes), wow-api 0 nouveau, `sync.sh`
+  3 copiés, 0 sauté. **Rien testé en jeu.**
+- **NON VÉRIFIÉ (le point qui décide tout)** : que Forever remplisse `roleAssigned` / le rôle de groupe en CdB (client
+  Classic, pas de spé : possible que tout soit 0 / « NONE », donc aucune icône) ; drapeaux 2 et 8 (seul 4 est dans la
+  source de Blizzard) ; l atlas sur Forever. En CdB : `/dump C_PvP.GetScoreInfo(1).roleAssigned,
+  C_PvP.GetScoreInfo(1).talentSpec` et `/dump UnitGroupRolesAssigned("raid1")`. Si vide : piste = deviner le rôle
+  (soins faits contre dégâts du tableau, classe), à décider avec l utilisateur.
+- **À tester** : `/wl test` (icônes sur les faux joueurs des deux camps), un CdB, case « Rôle » de l onglet PvP.
+
 ## Version publiée (16/11) : 1.41.66
 
 - **1.41.66** (tag `v1.41.66`) = les correctifs des chronos de CdB de l entrée du 16/11 ci-dessous (commit 8f25a28 + commit de

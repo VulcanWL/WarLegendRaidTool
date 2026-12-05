@@ -264,7 +264,8 @@ local function CreateMainFrame(playerType)
 						name = scoreboardEnemy.name,
 						raceName = scoreboardEnemy.raceName,
 						classToken = scoreboardEnemy.classToken,
-						specName = scoreboardEnemy.talentSpec
+						specName = scoreboardEnemy.talentSpec,
+						role = WarLegendPvP.RoleOfScore(scoreboardEnemy)
 					})
 				end
 			end
@@ -294,13 +295,21 @@ local function CreateMainFrame(playerType)
 					local groupMember = groupMembers[i]
 					local specName = groupMember.specName
 					if issecret(specName) then specName = nil end
-					if not specName or specName == "" then
-						local name = groupMember.name
+					local noSpec = not specName or specName == ""
+					-- WarLegend: the role of the group when it says tank or healer, else the one of the scoreboard
+					-- (an unassigned member may read as a damage dealer), else the group's. unitRole is what the
+					-- group said: the scoreboard is asked again at each update
+					local unitRole = groupMember.unitRole
+					groupMember.role = unitRole
+					if noSpec or (unitRole ~= "TANK" and unitRole ~= "HEALER") then
 						--self:Debug("player", name, "doesnt have a spec from group member")
 						local match = self:FindPlayerInSource(WarLegendPvP.consts.PlayerSources.Scoreboard, groupMember)
 						if match then
 							--self:Debug("player", name, "we found a spec from the scoreboard")
-							groupMember.specName = match.talentSpec
+							if noSpec then groupMember.specName = match.talentSpec end
+							if unitRole ~= "TANK" and unitRole ~= "HEALER" then
+								groupMember.role = WarLegendPvP.RoleOfScore(match) or unitRole
+							end
 						end
 					end
 					table.insert(newPlayers, groupMember)
@@ -316,7 +325,7 @@ local function CreateMainFrame(playerType)
 			local specName = newPlayer.specName
 			local additionalData = newPlayer.additionalData
 			self:Debug("AfterPlayer", name, raceName, classToken, specName, additionalData)
-			self:CreateOrUpdatePlayerDetails(name, raceName, classToken, specName, additionalData)
+			self:CreateOrUpdatePlayerDetails(name, raceName, classToken, specName, additionalData, newPlayer.role)
 		end
 		self:SetPlayerCount(#newPlayers)
 		self:CreateOrRemovePlayerButtons()
@@ -836,7 +845,8 @@ local function CreateMainFrame(playerType)
 		wipe(self.NewPlayersDetails)
 	end
 
-	function mainframe:CreateOrUpdatePlayerDetails(name, race, classToken, specName, additionalData)
+	-- role: "TANK" / "HEALER" / "DAMAGER" or nil, used when the spec gives none (WoW Forever)
+	function mainframe:CreateOrUpdatePlayerDetails(name, race, classToken, specName, additionalData, role)
 		if issecret(name) or issecret(classToken) then return end
 		if issecret(specName) then specName = nil end
 		if issecret(race) then race = nil end
@@ -858,7 +868,7 @@ local function CreateMainFrame(playerType)
 			-- WarLegend: the upper-cased token, as PlayerClass (a lowercase one gave no colour: the target symbols errored)
 			PlayerClassColor = (CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS)[string.upper(classToken)],
 			PlayerSpecName = spec,                                 --set to false since we use Mixin() and Mixin doesnt mixin nil values and therefore we dont overwrite values with nil
-			PlayerRole = specData and specData.roleID,
+			PlayerRole = specData and specData.roleID or role or nil,
 			PlayerLevel = false,
 			isFakePlayer = false --to set a base value, might be overwritten by mixin
 		}
@@ -871,6 +881,12 @@ local function CreateMainFrame(playerType)
 		if playerButton then --already existing
 			local currentDetails = playerButton.PlayerDetails
 			local detailsChanged = false
+
+			-- WarLegend: a role once known stays when a later read gives none (a filtered or secret scoreboard):
+			-- the icon does not blink and the button is not set up again
+			if not playerDetails.PlayerRole and (not playerDetails.isFakePlayer) == (not currentDetails.isFakePlayer) then
+				playerDetails.PlayerRole = currentDetails.PlayerRole
+			end
 
 			-- WarLegend: only who the player is counts; the unit, GUID and leader / assistant of a raid member move at
 			-- every roster change and are just kept (a change re-applies the modules and click bindings of the button)
@@ -958,8 +974,10 @@ local function CreateMainFrame(playerType)
 
 			local reverseRoleT = RoleOrder()
 
-			local roleSortingNumerPlayerA = reverseRoleT[detailsPlayerA.PlayerRole]
-			local roleSortingNumerPlayerB = reverseRoleT[detailsPlayerB.PlayerRole]
+			-- WarLegend: a player without a known role sorts as a damage dealer (some with a role and some without
+			-- gave an order that is not one: table.sort can raise "invalid order function")
+			local roleSortingNumerPlayerA = reverseRoleT[detailsPlayerA.PlayerRole or "DAMAGER"]
+			local roleSortingNumerPlayerB = reverseRoleT[detailsPlayerB.PlayerRole or "DAMAGER"]
 
 			if roleSortingNumerPlayerA and roleSortingNumerPlayerB then
 				if roleSortingNumerPlayerA == roleSortingNumerPlayerB then
@@ -1105,6 +1123,7 @@ function WarLegendPvP.Allies:AddGroupMember(name, isLeader, isAssistant, classTo
 			raceName = raceName,
 			classToken = classToken,
 			specName = specName,
+			unitRole = WarLegendPvP.RoleOfUnit(unitID), -- (role: set from it and the scoreboard, AfterPlayerSourceUpdate)
 			additionalData = {
 				isGroupLeader = isLeader,
 				isGroupAssistant = isAssistant,

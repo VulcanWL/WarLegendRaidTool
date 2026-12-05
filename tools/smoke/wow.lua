@@ -633,7 +633,7 @@ function UnitInParty(u) return IsInGroup() and UnitIndex(u) ~= nil end
 function GetRaidRosterInfo(i)
     local p = M.group[i]
     if not p then return nil end
-    return p.name, i == 1 and 2 or (p.assist and 1 or 0), math.floor((i - 1) / 5) + 1, 60, p.class, p.class, "Molten Core", true, false, nil, false, "DAMAGER"
+    return p.name, i == 1 and 2 or (p.assist and 1 or 0), math.floor((i - 1) / 5) + 1, 60, p.class, p.class, "Molten Core", true, false, nil, false, p.role or "DAMAGER"
 end
 -- the player leads; a member with assist = true is an assistant
 function UnitIsGroupLeader(u) return UnitIndex(u) == 1 end
@@ -707,7 +707,7 @@ function UnitHealthMax(u) local p = Who(u); return p and (p.hpMax or 1000) or 0 
 function UnitPower(u) return Who(u) and 500 or 0 end
 function UnitPowerMax(u) return Who(u) and 1000 or 0 end
 function UnitPowerType() return 0, "MANA" end
-function UnitGroupRolesAssigned() return "DAMAGER" end
+function UnitGroupRolesAssigned(u) local p = Who(u); return p and p.role or "DAMAGER" end -- (p.role: set by a bench)
 function UnitClassification(u) local p = Who(u); return p and p.classification or "normal" end
 function UnitCreatureType() return nil end
 function UnitReaction(a, b) return Hostile(a, b) and 2 or 5 end

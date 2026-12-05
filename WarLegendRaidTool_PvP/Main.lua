@@ -860,6 +860,7 @@ do
 				raceName = nil,
 				classToken = classToken,
 				specName = specName,
+				role = role, -- WarLegend: Forever has no spec to read it from
 				additionalData = {
 					isFakePlayer = true,
 					PlayerLevel = i == 1 and MaxLevel or math_random(MaxLevel - 10, MaxLevel - 1)
@@ -1688,6 +1689,24 @@ function WarLegendPvP:UpdateMapID(retries)
 	end
 end
 
+-- WarLegend: the role of a player ("TANK", "HEALER", "DAMAGER"), nil when the game does not say (or keeps it secret).
+-- Forever has no spec data: the role comes from the scoreboard (roleAssigned, the LFG role flags: 4 = healer in
+-- Blizzard's PVPMatchTable.lua; 2 = tank and 8 = damage are the usual flags, not seen in game) and, for the group,
+-- from UnitGroupRolesAssigned.
+local ROLE_FLAGS = { [2] = "TANK", [4] = "HEALER", [8] = "DAMAGER" }
+local ROLE_NAMES = { TANK = "TANK", HEALER = "HEALER", DAMAGER = "DAMAGER" }
+function WarLegendPvP.RoleOfScore(score)
+	local flag = score and score.roleAssigned
+	if issecret(flag) or flag == nil then return nil end
+	return ROLE_FLAGS[flag]
+end
+function WarLegendPvP.RoleOfUnit(unitID)
+	if not UnitGroupRolesAssigned then return nil end
+	local role = UnitGroupRolesAssigned(unitID)
+	if issecret(role) or role == nil then return nil end
+	return ROLE_NAMES[role]
+end
+
 local function parseBattlefieldScore(index)
 	WarLegendPvP:Debug("parseBattlefieldScore", index)
 	local result
@@ -1849,7 +1868,8 @@ function WarLegendPvP:UPDATE_BATTLEFIELD_SCORE()
 		local score = battlefieldScores[i]
 		fields[n + 1], fields[n + 2], fields[n + 3] = plainValue(score.name), plainValue(score.faction), plainValue(score.classToken)
 		fields[n + 4], fields[n + 5] = plainValue(score.raceName), plainValue(score.talentSpec)
-		n = n + 5
+		fields[n + 6] = plainValue(score.roleAssigned) -- (the role icon follows it)
+		n = n + 6
 	end
 	n = n + 1
 	fields[n] = plainValue(self.EnemyFaction)
@@ -1899,18 +1919,21 @@ local function ReadRosterFields(self)
 	local fields, count, raid = rosterFields, GetNumGroupMembers(), IsInRaid()
 	fields[1], fields[2] = plainValue(count), raid and true or false
 	fields[3], fields[4] = plainValue(UnitIsGroupLeader("player")), plainValue(UnitIsGroupAssistant("player"))
-	local n = 4
+	fields[5] = WarLegendPvP.RoleOfUnit("player") or "" -- the roles too: the role icon follows them
+	local n = 5
 	for i = 1, count do
-		local name, rank, class, _
+		local name, rank, class, role, _
 		if raid then
-			name, rank, _, _, _, class = GetRaidRosterInfo(i)
+			name, rank, _, _, _, class, _, _, _, _, _, role = GetRaidRosterInfo(i)
 		else
 			local unit = "party" .. i
 			name, _, class = self:GetReadableUnitName(unit), UnitClass(unit)
 			rank = plainValue(UnitIsGroupLeader(unit))
+			role = WarLegendPvP.RoleOfUnit(unit)
 		end
 		fields[n + 1], fields[n + 2], fields[n + 3] = plainValue(name), plainValue(rank), plainValue(class)
-		n = n + 3
+		fields[n + 4] = plainValue(role)
+		n = n + 4
 	end
 	local same = self.lastRoster == n
 	if same then
@@ -2013,6 +2036,10 @@ function WarLegendPvP:PLAYER_ENTERING_WORLD()
 
 	self.Enemies:RemoveAllPlayersFromAllSources()
 	self.Allies:RemoveAllPlayersFromSource(self.consts.PlayerSources.Scoreboard)
+	-- WarLegend: the kept roles are those of the match left (my own button and the allies of my group stay)
+	for _, playerButton in pairs(self.Allies.Players) do
+		if playerButton.PlayerDetails then playerButton.PlayerDetails.PlayerRole = nil end
+	end
 	self.lastScoreboard = nil -- the next scoreboard builds the frames again
 	WarLegendPvP.ScoreboardSeen(true)
 	local _, zone = IsInInstance()

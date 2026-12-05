@@ -107,7 +107,7 @@ local function Score(p, faction)
         className = p.class:sub(1, 1) .. p.class:sub(2):lower(), raceName = faction == 1 and "Human" or "Orc",
         guid = p.guid or "", killingBlows = 0, honorableKills = 0, deaths = 0, honorGained = 0, damageDone = 0, healingDone = 0,
         rating = 0, ratingChange = 0, prematchMMR = 0, mmrChange = 0, postmatchMMR = 0, talentSpec = "", honorLevel = 0,
-        roleAssigned = 0, gender = 2, stats = {} }
+        roleAssigned = p.roleFlag or 0, gender = 2, stats = {} }
 end
 local function BuildScores()
     M.scores = {}
@@ -187,6 +187,33 @@ Check("PvP addon loaded and on in the battleground", PvP and PvP.enabled, PvP an
 Check("one ally button per raid member (40)", a1.total == 40 and a1.shown == 40, a1.total .. " / " .. a1.shown)
 Check("one enemy button per enemy on the scoreboard (40)", e1.total == 40 and e1.shown == 40, e1.total .. " / " .. e1.shown)
 local _ = fJoin, cJoin
+
+-- the role icon: tanks and healers only, read from the scoreboard (roleAssigned: 2 tank, 4 healer, 8 damage, 0 none) for
+-- both sides and from the group role for the raid; a secret role shows nothing and raises no error
+local function RoleIcon(side, name)
+    local b = PvP[side].Players[name]
+    local icon = b and b.Role and b.Role.Icon
+    return (b and b.PlayerDetails and b.PlayerDetails.PlayerRole or "none") .. (icon and icon:IsVisible() and " icon" or "")
+end
+enemies[1].roleFlag, enemies[2].roleFlag, enemies[3].roleFlag, enemies[4].roleFlag = 4, 2, 8, M.Secret(4)
+allies[2].role, allies[3].role, allies[3].roleFlag, allies[4].role = "HEALER", "NONE", 2, "NONE" -- (3: scoreboard only)
+BuildScores()
+M.Fire("UPDATE_BATTLEFIELD_SCORE")
+M.Fire("GROUP_ROSTER_UPDATE")
+M.Advance(2)
+local roles = table.concat({ RoleIcon("Enemies", enemies[1].name), RoleIcon("Enemies", enemies[2].name),
+    RoleIcon("Enemies", enemies[3].name), RoleIcon("Enemies", enemies[4].name), RoleIcon("Enemies", enemies[5].name),
+    RoleIcon("Allies", allies[2].name), RoleIcon("Allies", allies[3].name), RoleIcon("Allies", allies[4].name) }, ", ")
+Line("role icons: %s", roles)
+Check("role icons: healer and tank from the scoreboard and the group, nothing for damage / none / secret",
+    roles == "HEALER icon, TANK icon, DAMAGER, none, none, HEALER icon, TANK icon, DAMAGER", roles) -- (ally 4: no role any more, the one known before stays)
+-- a later scoreboard without the role (filtered, secret): the known one stays
+enemies[1].roleFlag = nil
+BuildScores()
+M.Fire("UPDATE_BATTLEFIELD_SCORE")
+M.Advance(2)
+Check("role icons: a role once known stays when the scoreboard gives none", RoleIcon("Enemies", enemies[1].name) == "HEALER icon",
+    RoleIcon("Enemies", enemies[1].name))
 
 ---------------------------------------------------------------------------
 -- the world of the fight: nameplates, targets, health / power / auras changing, the frames reading them
