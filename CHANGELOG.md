@@ -6,6 +6,8 @@ Releases et les tags git.
 
 ## Prochaine version
 
+## 1.41.67 (04/12/2026)
+
 ### Ajouté
 - Cadres de champ de bataille : une petite icône de rôle sur les tanks et les soigneurs, chez les alliés comme chez les
   ennemis (rien pour les DPS). Le rôle vient du tableau des scores et du rôle de groupe : sans rôle donné par le jeu,

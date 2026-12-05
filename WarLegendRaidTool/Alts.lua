@@ -224,8 +224,11 @@ W.OnReady(function()
                 end
             end
             if old then
+                local newer = (c.seen or 0) >= (old.seen or 0) -- (the twin may be the older one: a realm name back one day)
                 for field, v in pairs(c) do
-                    if field ~= "key" and field ~= "realm" and (type(v) ~= "table" or next(v) ~= nil) then old[field] = v end
+                    if field ~= "key" and field ~= "realm" and (type(v) ~= "table" or next(v) ~= nil) and (newer or old[field] == nil) then
+                        old[field] = v
+                    end
                 end
                 db.chars[key] = nil
             end
