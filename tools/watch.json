@@ -76,7 +76,7 @@
             "kind": "github-issues-new",
             "repo": "ClassicWoWCommunity/forever-bugs",
             "pattern": "addon|add-on|\\bAPI\\b|taint|secret|protected|\\bLua\\b|\\bC_[A-Z]",
-            "reviewed": "536"
+            "reviewed": "690"
         },
         {
             "name": "Luacheck",
