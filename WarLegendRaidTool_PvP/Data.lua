@@ -264,7 +264,7 @@ do
 			Data.Classes[classToken] = {Ressource = ClassRessources[classToken]}-- for Classic, TBCC Wrath, and any other expansions without specs and some brawls
 
 			
-			if GetNumSpecializationsForClassID and GetSpecializationInfoByID and GetSpecialization then --HasSpeccs
+			if GetNumSpecializationsForClassID and GetSpecializationInfoForClassID and GetSpecializationInfoByID and GetSpecialization then --HasSpeccs
 				for i = 1, GetNumSpecializationsForClassID(classID) or 0 do
 					local specID,maleSpecName,_,icon,role = GetSpecializationInfoForClassID(classID, i, 2) -- male version
 					if not (maleSpecName and Data.RolesToSpec[role]) then break end -- WoW Forever: no spec data
@@ -274,7 +274,7 @@ do
 
 					--if specName == "Танцующий с ветром" then specName = "Танцующая с ветром" end -- fix for russian bug, fix added on 2017.08.27
 					local specID,specName,_,icon,role = GetSpecializationInfoForClassID(classID, i, 3) -- female version
-					if not Data.Classes[classToken][specName] then --there is a female version of that specName
+					if specName and not Data.Classes[classToken][specName] then --there is a female version of that specName
 						Data.Classes[classToken][specName] = Data.Classes[classToken][maleSpecName]
 					end
 				end

@@ -114,7 +114,8 @@ end
 local function Finish(winner)
     if not cur or cur.done then return end
     cur.done = true
-    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    local faction = UnitFactionGroup and W.Safe((UnitFactionGroup("player")))
+    winner = W.Safe(winner)
     local won = (winner == 0 and faction == "Horde") or (winner == 1 and faction == "Alliance")
     local now, dur = time(), 0
     if cur.startT then

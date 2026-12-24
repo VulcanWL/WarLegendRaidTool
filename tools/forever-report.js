@@ -164,9 +164,9 @@ for (const acc of accounts) {
         const a = log[which];
         if (!a) continue;
         const p = a.perf || {};
-        console.log("  " + which + "  " + fmt(a.start) + " -> " + fmt(a.stop) + "  v" + a.version + "  " + (p.group || "?"));
+        console.log("  " + which + "  " + fmt(a.start) + " -> " + (a.stop ? fmt(a.stop) : "(no end saved)") + "  v" + a.version + "  " + (p.group || "?"));
         console.log("       in " + a.inN + ", out " + a.outN + ", refused " + a.refused + ", public lines " + a.chatN +
-            "  | memory " + p.memoryKB + " KB, cpu avg " + (p.cpuAvgMs || 0).toFixed(3) + " ms, peak " + (p.cpuPeakMs || 0).toFixed(1) + " ms");
+            "  | memory " + (p.memoryKB == null ? "?" : p.memoryKB) + " KB, cpu avg " + (p.cpuAvgMs || 0).toFixed(3) + " ms, peak " + (p.cpuPeakMs || 0).toFixed(1) + " ms");
         if (a.refused > 0) problems++;
         const rows = Object.entries(a.counts || {}).map(([k, v]) => [k, v]).filter(([k]) => !/\|(ok|sent)$/.test(k));
         for (const [k, v] of rows) console.log("       NOT ok: " + k + " x" + v.n);

@@ -105,7 +105,8 @@ end
 local function Score(p, faction)
     return { name = p.name, faction = faction, classToken = p.class,
         className = p.class:sub(1, 1) .. p.class:sub(2):lower(), raceName = faction == 1 and "Human" or "Orc",
-        guid = p.guid or "", killingBlows = 0, honorableKills = 0, deaths = 0, honorGained = 0, damageDone = 0, healingDone = 0,
+        guid = p.guid or "", killingBlows = 0, honorableKills = 0, deaths = 0, honorGained = 0,
+        damageDone = p.damage or 0, healingDone = p.healing or 0, -- (p.damage / p.healing: set by a check)
         rating = 0, ratingChange = 0, prematchMMR = 0, mmrChange = 0, postmatchMMR = 0, talentSpec = "", honorLevel = 0,
         roleAssigned = p.roleFlag or 0, gender = 2, stats = {} }
 end
@@ -214,6 +215,76 @@ M.Fire("UPDATE_BATTLEFIELD_SCORE")
 M.Advance(2)
 Check("role icons: a role once known stays when the scoreboard gives none", RoleIcon("Enemies", enemies[1].name) == "HEALER icon",
     RoleIcon("Enemies", enemies[1].name))
+-- the game gives no role (Forever): the talents of the allies that can heal or tank are inspected out of combat, the
+-- main tree gives the role (by its name, else by its place); a shadow priest and a class without such a tree get none
+do
+    local picked, asked = {}, {}
+    for i = 5, 40 do
+        local c = allies[i].class
+        if c == "PRIEST" and not picked.holy then picked.holy = i
+        elseif c == "PRIEST" and not picked.shadow then picked.shadow = i
+        elseif c == "WARRIOR" and not picked.prot then picked.prot = i
+        elseif c == "MAGE" and not picked.mage then picked.mage = i
+        elseif c == "SHAMAN" and not picked.silent then picked.silent = i end -- (never answers)
+    end
+    for i = 5, 40 do allies[i].role = "NONE" end -- as Forever answers in a battleground
+    local talents = {}
+    if picked.holy then talents[UnitGUID("raid" .. picked.holy)] = { spent = { 5, 31, 15 }, names = { "Discipline", "Holy", "Shadow" }, total = 51 } end
+    if picked.shadow then talents[UnitGUID("raid" .. picked.shadow)] = { spent = { 5, 0, 46 }, names = { "Discipline", "Holy", "Shadow" }, total = 51 } end
+    if picked.prot then talents[UnitGUID("raid" .. picked.prot)] = { spent = { 5, 5, 41 }, names = { "#1", "#2", "#3" }, total = 51 } end
+    local kept = { CanInspect, NotifyInspect, W.InspectTalents, M.combat }
+    local current
+    CanInspect = function() return true end
+    NotifyInspect = function(unit)
+        local guid = UnitGUID(unit)
+        asked[#asked + 1] = guid
+        if picked.silent and guid == UnitGUID("raid" .. picked.silent) then return end
+        C_Timer.After(0.1, function() current = guid; M.Fire("INSPECT_READY", guid) end)
+    end
+    W.InspectTalents = function() return talents[current] end
+    M.combat = false
+    M.Fire("PLAYER_ENTERING_WORLD") -- (the roles kept are dropped, the inspect walk starts again)
+    M.Advance(1)
+    BuildScores()
+    M.Fire("UPDATE_BATTLEFIELD_SCORE")
+    M.Advance(240)
+    local function Of(i) return i and RoleIcon("Allies", allies[i].name) or "no such ally" end
+    local got = table.concat({ Of(picked.holy), Of(picked.shadow), Of(picked.prot), Of(picked.mage) }, ", ")
+    local mageAsked, silentAsked = false, 0
+    for _, guid in ipairs(asked) do
+        if picked.mage and guid == UnitGUID("raid" .. picked.mage) then mageAsked = true end
+        if picked.silent and guid == UnitGUID("raid" .. picked.silent) then silentAsked = silentAsked + 1 end
+    end
+    Line("inspected roles: %s (%d requests, %d to the ally that never answers)", got, #asked, silentAsked)
+    Check("role icons: healer / tank from the inspected talents when the game gives no role",
+        got == "HEALER icon, none, TANK icon, none" and not mageAsked and #asked > 0, got .. " / " .. #asked)
+    Check("role inspect: an ally that never answers is asked 3 times at most", silentAsked >= 1 and silentAsked <= 3, silentAsked)
+    CanInspect, NotifyInspect, W.InspectTalents, M.combat = kept[1], kept[2], kept[3], kept[4]
+end
+-- no role on the scoreboard: a healer is read from its totals (a healing class, 10000 healing and 1.5 times the damage),
+-- kept when the damage catches up; not a class that cannot heal, not secret totals
+do
+    local priest, shaman, mage, druid = enemies[13], enemies[14], enemies[15], enemies[17]
+    priest.healing, priest.damage = 20000, 3000
+    shaman.healing, shaman.damage = 20000, 20000
+    mage.healing, mage.damage = 50000, 0
+    druid.healing, druid.damage = M.Secret(50000), M.Secret(0)
+    BuildScores()
+    M.Fire("UPDATE_BATTLEFIELD_SCORE")
+    M.Advance(2)
+    local got = table.concat({ priest.class, RoleIcon("Enemies", priest.name), shaman.class, RoleIcon("Enemies", shaman.name),
+        mage.class, RoleIcon("Enemies", mage.name), druid.class, RoleIcon("Enemies", druid.name) }, ", ")
+    Line("roles from the scoreboard totals: %s", got)
+    Check("role icons: an enemy healer read from the healing and damage of the scoreboard",
+        got == "PRIEST, HEALER icon, SHAMAN, none, MAGE, none, DRUID, none", got)
+    priest.damage = 90000
+    BuildScores()
+    M.Fire("UPDATE_BATTLEFIELD_SCORE")
+    M.Advance(2)
+    Check("role icons: a healer read from the totals stays one", RoleIcon("Enemies", priest.name) == "HEALER icon",
+        RoleIcon("Enemies", priest.name))
+    priest.healing, priest.damage, shaman.healing, shaman.damage, mage.healing, druid.healing, druid.damage = nil, nil, nil, nil, nil, nil, nil
+end
 
 ---------------------------------------------------------------------------
 -- the world of the fight: nameplates, targets, health / power / auras changing, the frames reading them
@@ -708,7 +779,7 @@ do
             if not seen[f] and f:IsShown() and f.text and f.time and f.bar then
                 seen[f] = true
                 local _, max = f.bar:GetMinMaxValues()
-                out[#out + 1] = { label = f.text:GetText(), max = max or 0, value = f.bar:GetValue() or 0 }
+                out[#out + 1] = { label = f.text:GetText(), max = max or 0, value = f.bar:GetValue() or 0, time = f.time:GetText() }
             end
         end
         table.sort(out, function(a, b) return tostring(a.label) < tostring(b.label) end)
@@ -716,7 +787,7 @@ do
     end
     local function Describe(b)
         local t = {}
-        for _, x in ipairs(b) do t[#t + 1] = string.format("%s max %.0f", tostring(x.label), x.max) end
+        for _, x in ipairs(b) do t[#t + 1] = string.format("%s max %.0f %s", tostring(x.label), x.max, tostring(x.time)) end
         return #b .. " bar(s): " .. table.concat(t, "; ")
     end
     local function Has(b, label) for _, x in ipairs(b) do if x.label == label then return x end end end
@@ -731,13 +802,15 @@ do
     M.Advance(0.5)
     b = Bars()
     local t = Has(b, "Iceblood Tower")
-    Check("capture bars: the tower already contested gets a full bar (5 min) at the first look of the right map",
-        #b == 1 and t and math.abs(t.max - 300) < 1, Describe(b))
+    Check("capture bars: the tower already contested gets a full bar (301 s) at the first look of the right map, its time marked as a maximum",
+        #b == 1 and t and math.abs(t.max - 301) < 1 and tostring(t.time):sub(1, 1) == "<", Describe(b))
     pois[2].textureIndex = 13 -- the Horde assaults the Aid Station
     M.Fire("AREA_POIS_UPDATED")
     M.Advance(0.5)
     b = Bars()
-    Check("capture bars: an assault seen on the map adds its bar", #b == 2 and Has(b, "Stormpike Aid Station"), Describe(b))
+    local aid = Has(b, "Stormpike Aid Station")
+    Check("capture bars: an assault seen on the map adds its bar, with a plain time",
+        #b == 2 and aid and tostring(aid.time):sub(1, 1) ~= "<", Describe(b))
     pois[1].textureIndex = 10 -- the tower taken by the Horde
     M.Fire("AREA_POIS_UPDATED")
     M.Advance(0.5)
@@ -778,13 +851,153 @@ do
     local sf = Has(b, "Snowfall Graveyard")
     Check("capture bars: a map read as another map and back keeps the time left (about 269 s of 300)",
         #b == 2 and sf and sf.value < 275 and sf.value > 260, Describe(b) .. (sf and string.format(" value %.0f", sf.value) or ""))
+    -- Alterac by the ID of the map point (an icon this table does not know), and an icon of another battleground
+    -- (147: contested in the Darkspear Islands only) that starts nothing here
+    local ids = { 1, 2, 3, 9002, 1370, 9001 }
+    pois[9002] = { name = "Iceblood Graveyard", textureIndex = 99 } -- quiet
+    pois[1370] = { name = "Frostwolf Graveyard", textureIndex = 99 } -- a listed ID at the first look of this base
+    pois[1375] = { name = "Iceblood Graveyard", textureIndex = 99 } -- point 1375: assaulted by the Alliance
+    pois[9001] = { name = "Somewhere", textureIndex = 147 }
+    C_AreaPoiInfo.GetAreaPOIForMap = function(map) if map == AV or map == AV + 1 then return ids end return {} end
+    M.Fire("AREA_POIS_UPDATED")
+    M.Advance(0.5)
+    b = Bars()
+    Check("capture bars: Alterac, a listed point ID at the first look of a base starts no bar; another battleground's icon neither",
+        not Has(b, "Frostwolf Graveyard") and not Has(b, "Iceblood Graveyard") and not Has(b, "Somewhere"), Describe(b))
+    ids[4] = 1375
+    M.Fire("AREA_POIS_UPDATED")
+    M.Advance(0.5)
+    b = Bars()
+    local ib = Has(b, "Iceblood Graveyard")
+    Check("capture bars: Alterac, a base whose map point changes to a contested ID gets its bar (301 s, plain time)",
+        ib and math.abs(ib.max - 301) < 1 and tostring(ib.time):sub(1, 1) ~= "<", Describe(b))
     M.instance = nil
     M.Fire("PLAYER_ENTERING_WORLD", false, false)
     M.Advance(0.5)
     b = Bars()
     Check("capture bars: leaving the battleground clears them", #b == 0, Describe(b))
-    M.instance = "pvp"
-    C_AreaPoiInfo, M.world.player.map = oldPoi, oldMap
+    -- the Darkspear Islands (2997): its own contested icons, 60 s; the flag's respawn (23 s) when the score goes up by
+    -- a flag's worth in one step, not for the bases' steps, one bar when the battleground line says it too
+    local oldUI = rawget(_G, "C_UIWidgetManager")
+    local score = { leftBarValue = 100, rightBarValue = 100, leftBarMax = 2000, rightBarMax = 2000 }
+    local counters = { [1891] = { text = "0/3" }, [1892] = { text = "0/3" } }
+    C_UIWidgetManager = {
+        GetTopCenterWidgetSetID = function() return 1 end,
+        GetAllWidgetsBySetID = function() return M.instanceID == 2997 and { { widgetID = 7467, orderIndex = 1 } } or {} end,
+        GetDoubleStatusBarWidgetVisualizationInfo = function(id) return id == 7467 and score or nil end,
+        GetIconAndTextWidgetVisualizationInfo = function(id) return counters[id] end,
+    }
+    pois[9001] = { name = "Shipwreck Cove", textureIndex = 147 }
+    M.instance, M.instanceName, M.instanceID = "pvp", "Darkspear Islands", 2997
+    M.Fire("PLAYER_ENTERING_WORLD", false, false)
+    M.Advance(0.5)
+    b = Bars()
+    local cove = Has(b, "Shipwreck Cove")
+    Check("capture bars: Darkspear Islands, Shipwreck Cove contested by its own icon (60 s)", cove and math.abs(cove.max - 60) < 1, Describe(b))
+    M.Fire("UPDATE_UI_WIDGET", { widgetID = 7467 })
+    score.leftBarValue = 150 -- every base: 50 a step
+    M.Fire("UPDATE_UI_WIDGET", { widgetID = 7467 })
+    M.Advance(0.5)
+    b = Bars()
+    Check("flag bar: a step of the bases is not a flag", not Has(b, "Flag respawns"), Describe(b))
+    score.rightBarValue = 185 -- a flag brought back with two bases: 85
+    M.Fire("UPDATE_UI_WIDGET", { widgetID = 7467 })
+    M.Fire("CHAT_MSG_BG_SYSTEM_HORDE", "Someone captured the flag!")
+    M.Advance(0.5)
+    b = Bars()
+    local flag, flags = Has(b, "Flag respawns"), 0
+    for _, x in ipairs(b) do if x.label == "Flag respawns" then flags = flags + 1 end end
+    Check("flag bar: Darkspear, the score up by a flag's worth starts one 23 s bar", flag and flags == 1 and math.abs(flag.max - 23) < 1, Describe(b))
+    -- Warsong: the flag counter going up by one, 11 s
+    M.instance, M.instanceName, M.instanceID = "pvp", "Warsong Gulch", 489
+    M.Fire("PLAYER_ENTERING_WORLD", false, false)
+    M.Advance(0.5)
+    M.Fire("UPDATE_UI_WIDGET", { widgetID = 1891 })
+    M.Fire("UPDATE_UI_WIDGET", { widgetID = 1892 })
+    counters[1892].text = "1/3"
+    M.Fire("UPDATE_UI_WIDGET", { widgetID = 1892 })
+    M.Advance(0.5)
+    b = Bars()
+    flag = Has(b, "Flag respawns")
+    Check("flag bar: Warsong, a flag counter going up starts an 11 s bar", flag and math.abs(flag.max - 11) < 1, Describe(b))
+    M.instance = nil
+    M.Fire("PLAYER_ENTERING_WORLD", false, false)
+    M.Advance(0.5)
+    M.instance, M.instanceID = "pvp", 30
+    C_AreaPoiInfo, M.world.player.map, C_UIWidgetManager = oldPoi, oldMap, oldUI
+end
+
+-- BigWigs' "The Capping addon is missing!" warning: its option "Show zone messages" is off from the pop of a
+-- battleground until 10 s after the arrival, then on again; a pop that goes away puts it back too
+Section("[7g bigwigs] BigWigs' zone messages are off only around the entry into a battleground")
+do
+    local profile = { showZoneMessages = true }
+    local oldLoader, oldStatus = rawget(_G, "BigWigsLoader"), GetBattlefieldStatus
+    BigWigsLoader = { db = { profile = profile } }
+    local status = "none"
+    GetBattlefieldStatus = function(i) if i == 1 then return status, "Warsong Gulch" end return "none" end
+    M.instance = nil
+    M.Fire("PLAYER_ENTERING_WORLD", false, false)
+    M.Advance(1)
+    local world = profile.showZoneMessages
+    status = "confirm"
+    M.Fire("UPDATE_BATTLEFIELD_STATUS", 1)
+    local popped = profile.showZoneMessages
+    status = "none" -- the pop left to expire
+    M.Fire("UPDATE_BATTLEFIELD_STATUS", 1)
+    local expired = profile.showZoneMessages
+    status = "confirm"
+    M.Fire("UPDATE_BATTLEFIELD_STATUS", 1)
+    M.instance, M.instanceID = "pvp", 489
+    status = "active"
+    M.Fire("UPDATE_BATTLEFIELD_STATUS", 1)
+    local entering = profile.showZoneMessages -- what BigWigs reads at its PLAYER_ENTERING_WORLD
+    M.Fire("PLAYER_ENTERING_WORLD", false, false)
+    M.Advance(5)
+    local inside = profile.showZoneMessages
+    M.Advance(8)
+    local after = profile.showZoneMessages
+    Line("zone messages: world %s, pop %s, pop gone %s, entering %s, 5 s inside %s, 13 s inside %s", tostring(world), tostring(popped),
+        tostring(expired), tostring(entering), tostring(inside), tostring(after))
+    Check("BigWigs' zone messages: on in the world, off at the pop, on again when the pop is gone",
+        world == true and popped == false and expired == true)
+    Check("BigWigs' zone messages: off while entering the battleground, on again 10 s after the arrival",
+        entering == false and inside == false and after == true)
+    profile.showZoneMessages = false -- the user's own choice in BigWigs: never switched on by us
+    M.Fire("PLAYER_ENTERING_WORLD", false, false)
+    M.Advance(12)
+    Check("BigWigs' zone messages: left off when the user switched them off", profile.showZoneMessages == false)
+    BigWigsLoader, GetBattlefieldStatus = oldLoader, oldStatus
+    M.instance, M.instanceID = "pvp", 30
+    M.Fire("PLAYER_ENTERING_WORLD", false, false)
+    M.Advance(0.5)
+end
+
+-- the graveyard timer without dying: allies back to life together are a wave (4 of them in a battleground of 40,
+-- one alone is not), the next one 31.5 s later
+Section("[7f graveyard] the graveyard timer follows the allies' resurrections")
+do
+    local oldDead = UnitIsDeadOrGhost
+    local deadUnits = {}
+    UnitIsDeadOrGhost = function(u) return deadUnits[u] or false end
+    M.Fire("PLAYER_ENTERING_WORLD", false, false)
+    M.Advance(0.5)
+    local frame = rawget(_G, "WLRTGYTimerFrame")
+    local function Left()
+        if not (frame and frame:IsShown()) then return nil end
+        for _, f in ipairs({ frame:GetChildren() }) do if f.GetValue then return f:GetValue() end end
+    end
+    for i = 5, 12 do deadUnits["raid" .. i] = true; M.Fire("UNIT_HEALTH", "raid" .. i) end
+    for _, u in ipairs({ "raid5", "raid6", "raid7" }) do deadUnits[u] = nil; M.Fire("UNIT_HEALTH", u) end
+    M.Advance(3)
+    local alone = Left()
+    for _, u in ipairs({ "raid8", "raid9", "raid10", "raid11" }) do deadUnits[u] = nil; M.Fire("UNIT_HEALTH", u) end
+    M.Advance(1)
+    local wave = Left()
+    Line("graveyard bar: %s after three allies back, %s a second after four more", tostring(alone), tostring(wave))
+    Check("graveyard timer: three allies back to life are not a wave in a battleground of 40, four together are (next wave in about 30.5 s)",
+        frame and (alone == nil or alone == 0) and wave and wave > 29.5 and wave < 31.5, tostring(alone) .. " / " .. tostring(wave))
+    UnitIsDeadOrGhost = oldDead
 end
 
 -- the battleground timers' appearance options (Capping's): size, pile direction, icon side, time text, fill; then

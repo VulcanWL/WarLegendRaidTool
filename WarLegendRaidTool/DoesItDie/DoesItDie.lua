@@ -249,7 +249,9 @@ local function plateTokenFor(unit)
     if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return nil end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
     if not ok or not plate or isSecret(plate) or type(plate) ~= "table" then return nil end
-    local token = plate.namePlateUnitToken or (plate.UnitFrame and plate.UnitFrame.unit)
+    local token = plate.namePlateUnitToken
+    if isSecret(token) then return nil end
+    token = token or (plate.UnitFrame and plate.UnitFrame.unit)
     if type(token) ~= "string" or isSecret(token) or not token:match("^nameplate%d+$") then return nil end
     return token
 end
@@ -557,7 +559,7 @@ local function onCastSent(spellID, castGUID, targetName)
     for guid, sent in pairs(sentTargets) do
         if now - sent.at > SENT_TARGET_SECONDS then sentTargets[guid] = nil end
     end
-    if castGUID and not isSecret(castGUID) then
+    if not isSecret(castGUID) and castGUID then
         sentTargets[castGUID] = { key = sentTargetKey(targetName), at = now }
     end
     local ok, _, desc = pcall(spellNameAndDescription, spellID)
@@ -569,7 +571,7 @@ end
 
 -- The mob a cast went to: the target when it was sent, else (no send seen) the target now.
 local function castTargetKey(castGUID)
-    local sent = castGUID and not isSecret(castGUID) and sentTargets[castGUID]
+    local sent = not isSecret(castGUID) and castGUID and sentTargets[castGUID]
     if not sent then return unitKey("target") end
     sentTargets[castGUID] = nil
     return sent.key
@@ -833,7 +835,7 @@ local function onCastStart(castGUID, spellID)
     local total, school, duration, statedInterval = parseDot(desc, 1)
     if not total then return end
     -- The mob it was sent at (a [@focus] macro's focus), else the target. Kept for the cast's success.
-    local sent = castGUID and not isSecret(castGUID) and sentTargets[castGUID]
+    local sent = not isSecret(castGUID) and castGUID and sentTargets[castGUID]
     local key
     if sent then key = sent.key else key = unitKey("target") end
     if not key then return end
@@ -1082,6 +1084,7 @@ local function onUnitCombat(unit, action, flag, amount, school)
     if not AVOIDED_ACTIONS[action] and action ~= "WOUND" and not absorbed then return end
     local key = unitKey(unit)
     if not key then return end
+    if isSecret(school) then school = nil end -- never into a text or the saved log
     if AVOIDED_ACTIONS[action] then return onAvoided(key, action, school) end
     if action == "WOUND" or absorbed then onHit(key, school) end
     -- a mob without a DoT of ours (and no armed trap): its hits are other players' (left before reading their values)

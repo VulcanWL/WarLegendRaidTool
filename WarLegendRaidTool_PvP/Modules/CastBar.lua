@@ -140,9 +140,11 @@ function castBar:AttachToPlayerButton(playerButton)
 				duration = UnitCastingDuration(unit)
 			end
 		end
-		if duration then
-			local direction = isChannel and Enum.StatusBarTimerDirection.RemainingTime or Enum.StatusBarTimerDirection.ElapsedTime
-			bar:SetTimerDuration(duration, nil, direction)
+		-- type() and pcall: the duration can be secret (a test on it is an error) and the bar can refuse it; the
+		-- start / end times below are then the second way
+		local dirs = Enum and Enum.StatusBarTimerDirection
+		if type(duration) ~= "nil" and dirs
+			and pcall(bar.SetTimerDuration, bar, duration, nil, isChannel and dirs.RemainingTime or dirs.ElapsedTime) then -- the bar counts by itself
 		elseif not issecret(startTime) and not issecret(endTime) and startTime and endTime and endTime > startTime then
 			bar:SetMinMaxValues(0, 1)
 			bar.startTime, bar.endTime, bar.isChannel = startTime, endTime, isChannel

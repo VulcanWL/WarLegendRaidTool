@@ -120,11 +120,19 @@ end
 -- A function wrapped for /wl perf: hooks on Blizzard code (hooksecurefunc, HookScript, tooltip callbacks)
 -- and other scripts that can run often are timed like the event handlers. Return values are dropped
 -- (the game ignores a hook's anyway); an error goes to the error handler, as for an event.
+-- An error caught under W.Measure goes on to the error handler after the stack is gone: when its text names no file
+-- (an error raised by the game itself, as "attempted to iterate a table that cannot be accessed while tainted"), the
+-- label of the handler that ran is put in front, so the report says where it came from.
+local function Raise(label, err)
+    if type(err) == "string" and not err:find(".lua:", 1, true) then err = tostring(label) .. ": " .. err end
+    geterrorhandler()(err)
+end
+
 function W.Timed(label, fn)
     label = label .. " " .. W.Where(2)
     return function(...)
         local ok, err = W.Measure(label, fn, ...)
-        if not ok then geterrorhandler()(err) end
+        if not ok then Raise(label, err) end
     end
 end
 
@@ -134,7 +142,7 @@ function W.After(delay, fn, label)
     label = label or ("timer " .. W.Where(2))
     C_Timer.After(delay, function()
         local ok, err = W.Measure(label, fn)
-        if not ok then geterrorhandler()(err) end
+        if not ok then Raise(label, err) end
     end)
 end
 
@@ -214,7 +222,7 @@ local function Run(event, gatedOnly, ...)
         local h = list[i]
         if h.active and not offFiles[h.file] and ((W.access == true and (not gatedOnly or not h.always)) or (h.always and not gatedOnly)) then
             local ok, err = W.Measure(h.label, h.fn, ...)
-            if not ok then geterrorhandler()(err) end
+            if not ok then Raise(h.label, err) end
         end
     end
 end
@@ -241,7 +249,7 @@ local function RosterSettled()
         local fn = rosterFns[i]
         if not offFiles[rosterFiles[fn]] then
             local ok, err = W.Measure(rosterLabels[fn] or "roster", fn)
-            if not ok then geterrorhandler()(err) end
+            if not ok then Raise(rosterLabels[fn] or "roster", err) end
         end
     end
 end

@@ -123,21 +123,19 @@ function WarLegendPvP:CreatePlayerButton(mainframe, num)
 		parent:StopMovingOrSizing()
 
 		local scale = self:GetEffectiveScale()
+		-- a button whose settings are not applied yet, or a frame without a place: nothing to save (was an error)
+		local conf = self.playerCountConfig
+		if not conf or not scale then return end
 
-		local growDownwards = (self.playerCountConfig.BarVerticalGrowdirection == "downwards")
-		local growRightwards = (self.playerCountConfig.BarHorizontalGrowdirection == "rightwards")
+		local growDownwards = (conf.BarVerticalGrowdirection == "downwards")
+		local growRightwards = (conf.BarHorizontalGrowdirection == "rightwards")
 
-		if growDownwards then
-			self.playerCountConfig.Position_Y = parent:GetTop() * scale
-		else
-			self.playerCountConfig.Position_Y = parent:GetBottom() * scale
-		end
-
-		if growRightwards then
-			self.playerCountConfig.Position_X = parent:GetLeft() * scale
-		else
-			self.playerCountConfig.Position_X = parent:GetRight() * scale
-		end
+		local edgeY, edgeX
+		if growDownwards then edgeY = parent:GetTop() else edgeY = parent:GetBottom() end
+		if growRightwards then edgeX = parent:GetLeft() else edgeX = parent:GetRight() end
+		if not edgeX or not edgeY then return end
+		conf.Position_Y = edgeY * scale
+		conf.Position_X = edgeX * scale
 		-- kept in WarLegendRaidTool_PvPDB, the same place for every player count
 		WarLegendPvP:SavePosition(self.PlayerType, self.playerCountConfig.Position_X, self.playerCountConfig.Position_Y)
 	end

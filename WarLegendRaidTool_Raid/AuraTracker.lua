@@ -307,7 +307,7 @@ local function OnAura(self, _, unit, info)
     if not W.Allowed() then SetUnit(row, nil); return end -- access lost: stop listening
     local byId = C_UnitAuras and C_UnitAuras.GetAuraDataByAuraInstanceID
     -- WoW: Forever can hide the whole update (restricted combat): read the unit again instead
-    if not info or not byId or Hidden(info) then QueueScan(row); return end
+    if not byId or Hidden(info) or not info then QueueScan(row); return end
     local full = info.isFullUpdate
     if Hidden(full) or full then QueueScan(row); return end
     local added, updated, removed = info.addedAuras, info.updatedAuraInstanceIDs, info.removedAuraInstanceIDs

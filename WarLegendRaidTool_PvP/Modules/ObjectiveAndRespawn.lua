@@ -52,7 +52,7 @@ function objectiveAndRespawn:AttachToPlayerButton(playerButton)
 	frame.Icon:SetAllPoints()
 
 	frame:SetScript("OnSizeChanged", function(self, width, height)
-		WarLegendPvP.CropImage(self.Icon, width, height)
+		if width and height and width > 0 and height > 0 then WarLegendPvP.CropImage(self.Icon, width, height) end
 	end)
 	frame:Hide()
 

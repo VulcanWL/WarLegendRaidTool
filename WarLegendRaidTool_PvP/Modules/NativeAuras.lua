@@ -296,8 +296,8 @@ function NA.Create(parent, groups, glowParent, growLeft)
 	box.WLHolders = {}
 	local ok, container = pcall(CreateFrame, "AuraContainer", nil, box, "CustomAuraContainerTemplate")
 	if not ok or not container then box:Hide(); return nil end
-	container:SetSize(1, 1)
-	container:SetPoint(side, box, side)
+	Try(container, "SetSize", 1, 1)
+	Try(container, "SetPoint", side, box, side)
 	if AnchorUtil and AnchorUtil.FlowLayoutAxis and AnchorUtil.FlowDirection then
 		local dir = growLeft and AnchorUtil.FlowDirection.Left or AnchorUtil.FlowDirection.Right
 		Try(container, "SetFlowLayoutAxis", AnchorUtil.FlowLayoutAxis.Horizontal)
@@ -317,7 +317,7 @@ function NA.Create(parent, groups, glowParent, growLeft)
 		if added then Try(container, "SetAuraGroupMaxFrameCount", g.key, g.max or 4) end
 	end
 	Try(container, "SetEnabled", false)
-	container:Hide()
+	Try(container, "Hide")
 	return container, box
 end
 
@@ -337,11 +337,13 @@ function NA.SetUnit(container, unit)
 	if not container then return end
 	if unit and UnitExists(unit) then
 		Try(container, "SetUnit", unit)
+		-- Show / Hide under pcall too: showing the game's aura container runs its own update (it reads the aura
+		-- list), whose error would otherwise come out of here, for up to 80 frames
 		Try(container, "SetEnabled", true)
-		container:Show()
+		Try(container, "Show")
 		Try(container, "UpdateAllAuras")
 	else
 		Try(container, "SetEnabled", false)
-		container:Hide()
+		Try(container, "Hide")
 	end
 end

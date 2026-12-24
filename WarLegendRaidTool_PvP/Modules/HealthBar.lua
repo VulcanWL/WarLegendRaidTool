@@ -125,6 +125,7 @@ function healthBar:AttachToPlayerButton(playerButton)
 	end
 
 	function playerButton.healthBar:UpdateHealth(unitID, health, maxHealth)
+		if type(health) == "nil" or type(maxHealth) == "nil" then return end -- the game gave nothing for this unit
 		self:SetMinMaxValues(0, maxHealth)
 		self:SetValue(health)
 		self:UpdateHealthText(health, maxHealth, unitID)

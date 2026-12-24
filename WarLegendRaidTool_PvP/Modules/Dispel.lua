@@ -461,7 +461,7 @@ function dispel:AttachToPlayerButton(playerButton)
 		local unit = playerButton:GetUnitID()
 		if not unit or not UnitExists(unit) then return self:Clear() end
 		if f.native then
-			if f.nativeUnit ~= unit or not f.native:IsShown() then
+			if f.nativeUnit ~= unit or not W.Safe(f.native:IsShown()) then -- a secret answer: set again
 				f.nativeUnit = unit
 				NA.SetUnit(f.native, unit)
 				if f.leftNative then NA.SetUnit(f.leftNative, unit) end
@@ -549,6 +549,7 @@ auraFrame:SetScript("OnEvent", function(_, _, unit)
 	-- (the event's payload cannot tell a new aura from a refreshed one in a fight: it is secret there)
 	if myBuffs and myNothing then return end
 	if not WarLegendPvP.states or not WarLegendPvP.states.real or not WarLegendPvP.states.real.isInBattleground then return end
+	if type(unit) ~= "string" or (issecretvalue and issecretvalue(unit)) then return end -- a secret unit cannot be a table key
 	if not GROUP_UNITS[unit] then return end
 	local ok, btn = pcall(WarLegendPvP.GetPlayerbuttonByUnitID, WarLegendPvP, unit) -- a table lookup for group units
 	local d = ok and btn and not btn.PlayerIsEnemy and btn.Dispel

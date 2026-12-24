@@ -1451,8 +1451,8 @@ local PAT_OTHER = { Pattern(LOOT_ITEM_MULTIPLE), Pattern(LOOT_ITEM) }
 local PAT_SELF = { Pattern(LOOT_ITEM_SELF_MULTIPLE), Pattern(LOOT_ITEM_SELF) }
 
 local lootEv = W.On("CHAT_MSG_LOOT", function(msg)
-    if not db or not db.logLoot or not W.InRaid() or not msg then return end
-    msg = W.Safe(msg)
+    if not db or not db.logLoot or not W.InRaid() then return end
+    msg = W.Safe(msg) -- before any test on it
     if not msg then return end
     local who, link
     for _, p in ipairs(PAT_OTHER) do

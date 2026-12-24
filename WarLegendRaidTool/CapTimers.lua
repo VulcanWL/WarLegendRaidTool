@@ -25,6 +25,11 @@ W.AddFR({
     ["A base assaulted (map icon contested) gets a bar until it is taken: Alterac 5 min, Arathi 1 min, other battlegrounds the time chosen here. Shift-click a bar: /say, Ctrl-click: battleground chat. If a battleground shows no bar, open \"Map points now\" during an assault and send the text."] =
         "Une base attaquée (icône contestée sur la carte) a une barre jusqu'à sa prise : Alterac 5 min, Arathi 1 min, les autres champs de bataille le temps choisi ici. Maj-clic sur une barre : /dire, Ctrl-clic : canal du champ de bataille. Si un champ de bataille n'affiche rien, ouvre « Points de la carte maintenant » pendant une attaque et envoie le texte.",
     ["Not in a battleground."] = "Pas en champ de bataille.",
+    ["Hide BigWigs' \"Capping is missing\" warning"] = "Masquer l'alerte « Capping est manquant » de BigWigs",
+    ["BigWigs warns in every battleground that Capping is missing and that no timer will show: these timers replace it."] =
+        "BigWigs prévient dans chaque champ de bataille que Capping manque et qu'aucun chrono ne s'affichera : ces chronos le remplacent.",
+    ["Done by switching off BigWigs' \"Show zone messages\" from the moment a battleground pops until you are inside, then putting it back: its warning for a missing raid module is kept."] =
+        "Pour cela, « Afficher les messages de zone » de BigWigs est coupé du moment où un champ de bataille est prêt jusqu'à ton arrivée dedans, puis remis : son alerte de module de raid manquant est gardée.",
     ["BigWigs style: the bar moves to the middle for its last 5 seconds"] =
         "Style BigWigs : la barre passe au centre pour ses 5 dernières secondes",
     ["Big 5-4-3-2-1 countdown"] = "Gros décompte 5-4-3-2-1",
@@ -87,11 +92,36 @@ local CONTESTED = {
     [32] = "Alliance", [34] = "Horde",  -- farm / house
     [37] = "Alliance", [39] = "Horde",  -- stables / horse
 }
--- capture time per battleground instance (Capping's modules); others: db.capTime
-local ZONE_CAPTIME = { [30] = 300, [2197] = 241, [529] = 60, [2107] = 60 }
+-- Contested icons of one battleground only (the same index is another icon elsewhere). Darkspear Islands (2997,
+-- Forever): Shipwreck Cove 147 / 149, Abandoned Tower 152 / 154, Ruins 218 / 219 (its Camp is 32 / 34, above).
+-- From Capping 12.1.34's data for Forever, not seen in game.
+local ZONE_CONTESTED = {
+    [2997] = { [147] = "Alliance", [149] = "Horde", [152] = "Alliance", [154] = "Horde", [218] = "Alliance", [219] = "Horde" },
+}
+-- Alterac: a contested base by the ID of its map point (the point changes ID with its state), asked before the icon:
+-- the graveyard / tower icon indices of Forever were never confirmed (3 / 13, 8 / 11 here, others elsewhere).
+-- Bunkers, towers, graveyards; from Capping 12.1.34's data, not seen in game.
+local A, H = "Alliance", "Horde"
+local POI_CONTESTED = {
+    [30] = {
+        [1353] = A, [1354] = H, [1356] = A, [1357] = H, [1381] = A, [1382] = H, [1390] = A, [1391] = H,
+        [1378] = H, [1379] = A, [1406] = H, [1407] = A, [1529] = H, [1530] = A, [1363] = A, [1364] = H,
+        [1396] = A, [1397] = H, [1399] = A, [1400] = H, [1393] = A, [1394] = H, [1387] = H, [1388] = A,
+        [1375] = A, [1376] = H, [1369] = A, [1370] = H, [1372] = H, [1373] = A,
+    },
+}
+-- capture time per battleground instance (Capping's modules; Alterac on Forever: 301 s); others: db.capTime
+local ZONE_CAPTIME = { [30] = 301, [2197] = 241, [529] = 60, [2107] = 60 }
 local CAPPING_ZONES = { [30] = true, [2197] = true, [529] = true, [2107] = true } -- Alterac, Arathi
 local POI_ICONS = 136441 -- Interface/Minimap/POIIcons
 local FLAG_RESPAWN = 12
+-- the flag's respawn per battleground (Capping 12.1.34: Warsong about 11 s, Darkspear Islands 23 s), 12 s elsewhere
+local ZONE_FLAG = { [489] = 11, [2106] = 11, [2997] = 23 }
+-- Warsong: the two flag counters ("1/3") at the top of the screen, Alliance then Horde
+local FLAG_COUNTERS = { [489] = { 1891, 1892 }, [2106] = { 1891, 1892 } }
+-- a score going up by more than this in one step is a flag brought back, not bases (Darkspear: 75 to 200 a flag,
+-- 50 a step at most with every base)
+local FLAG_JUMP = { [2997] = 65 }
 
 -- "X captured the flag" in each language (BattlegroundTargets / Capping triggers). French: "a pris le drapeau de
 -- la Horde" is the capture, "a pris le drapeau !" alone the pickup (the shorter trigger fired on every pickup)
@@ -134,7 +164,7 @@ local LOOK_DEFAULTS = { width = 200, height = 20, spacing = 0, fontSize = 10, fo
     cQueue = "999999", cOther = "ffff00" }
 
 W.OnReady(function()
-    local defaults = { enabled = true, locked = false, capTime = 60, queue = true, flag = true, win = true,
+    local defaults = { enabled = true, locked = false, capTime = 60, queue = true, flag = true, win = true, hideBigWigs = true,
         emphasize = true, bigCount = true, voice = true, popSound = true }
     for k, v in pairs(LOOK_DEFAULTS) do defaults[k] = v end
     db = W.DB("capTimers", defaults)
@@ -176,6 +206,18 @@ local function BarColor(color) return RGB(BAR_COLOR[color] or "cOther") end
 
 local function CappingLoaded()
     return C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded("Capping") or false
+end
+
+-- BigWigs' only link with Capping (its Loader.lua): entering a battleground without Capping installed, it shows a
+-- window, a raid warning and a chat line "The Capping addon is missing! No timers will be displayed in this zone!",
+-- under its option "Show zone messages" (profile.showZoneMessages, which also covers its missing raid modules).
+-- That one line cannot be hidden alone: BigWigs' option is switched off only around the entry into a battleground
+-- (see "BigWigs' warning" below), and put back after.
+local function BigWigsProfile()
+    local loader = rawget(_G, "BigWigsLoader")
+    local bw = type(loader) == "table" and loader.db
+    local profile = type(bw) == "table" and bw.profile
+    return type(profile) == "table" and type(profile.showZoneMessages) == "boolean" and profile or nil
 end
 
 ---------------------------------------------------------------------------
@@ -434,7 +476,11 @@ local function OnUpdate(_, e)
             a.bar.bar:SetValue(BarValue(a, left))
             -- the text changes every 0.1 s under 10 s, every second above: no new string in between
             local step = left < 10 and math.floor(left * 10) or -math.floor(left)
-            if a.bar.lastStep ~= step then a.bar.lastStep = step; a.bar.time:SetText(TimeText(left)) end
+            if a.bar.lastStep ~= step then
+                a.bar.lastStep = step
+                -- "<": a base found already contested, its assault began before the bar (the time is a maximum)
+                a.bar.time:SetText(a.atMost and ("<" .. TimeText(left)) or TimeText(left))
+            end
         end
     end
     if stopped then Layout() end
@@ -492,6 +538,7 @@ end
 -- Base captures (map points of interest)
 ---------------------------------------------------------------------------
 local capTime, lastIcon = 60, {}
+local zoneIcons, zonePois -- this battleground's own contested icons / map point IDs (Zone)
 
 -- the player's map, read at every look as Capping does: at the loading screen the game still gives the map
 -- left behind (the city), and a map remembered then showed no bar for the whole game
@@ -503,27 +550,41 @@ local function POIs()
     local out = {}
     local map = PlayerMap()
     if not (map and C_AreaPoiInfo and C_AreaPoiInfo.GetAreaPOIForMap and C_AreaPoiInfo.GetAreaPOIInfo) then return out end
-    for _, id in ipairs(C_AreaPoiInfo.GetAreaPOIForMap(map) or {}) do
-        local info = C_AreaPoiInfo.GetAreaPOIInfo(map, id)
-        if info then
-            out[#out + 1] = { name = W.Safe(info.name), icon = W.Safe(info.textureIndex), atlas = W.Safe(info.atlasName), id = id }
+    -- under pcall: a list the game hides cannot be walked ("attempted to iterate a table that cannot be accessed
+    -- while tainted"), and this runs at every map update and battleground line
+    pcall(function()
+        local ids = C_AreaPoiInfo.GetAreaPOIForMap(map)
+        if type(ids) ~= "table" then return end
+        for _, id in ipairs(ids) do
+            id = W.Safe(id)
+            local info = id and C_AreaPoiInfo.GetAreaPOIInfo(map, id)
+            if type(info) == "table" then
+                out[#out + 1] = { name = W.Safe(info.name), icon = W.Safe(info.textureIndex), atlas = W.Safe(info.atlasName), id = id }
+            end
         end
-    end
+    end)
     return out
 end
 
--- The first look at the battleground (entering, a /reload, the map known late) starts a full bar for every base
--- already contested, as Capping does: a player joining a game in progress sees the assault, the time left is at most
--- the bar (an assault begun before is shorter). The icons remembered are only cleared at the zone change (as
--- Capping): a map that flips to a sub-map and back keeps its bars.
+-- The first look at a base (entering, a /reload, the map known late) starts a full bar when it is already contested:
+-- a player joining a game in progress sees the assault. Its time is a maximum (the assault began before), shown
+-- with "<" (Capping 12.1.34 shows no bar at all then). The icons remembered are only cleared at the zone change:
+-- a map that flips to a sub-map and back keeps its bars. The team: the map point's ID where this battleground
+-- has a table (Alterac), else its icon.
 local function POIsUpdated()
     for _, p in ipairs(POIs()) do
         local key = p.icon or p.atlas
+        -- with a table of point IDs the ID is part of the change (elsewhere a sub-map may number the same base anew)
+        if p.name and key and zonePois then key = tostring(key) .. ":" .. tostring(p.id) end
         if p.name and key and lastIcon[p.name] ~= key then
+            local first = lastIcon[p.name] == nil
             lastIcon[p.name] = key
-            local team = p.icon and CONTESTED[p.icon]
+            -- by its ID only on a change, as Capping uses its table (never at the first look: an ID of that table
+            -- that is not an assault would fill the screen with bars on entering)
+            local team = (zonePois and not first and zonePois[p.id]) or (p.icon and (CONTESTED[p.icon] or (zoneIcons and zoneIcons[p.icon])))
             if team then
-                StartBar("cap:" .. p.name, p.name, capTime, team, { poi = p.icon }, team)
+                local a = StartBar("cap:" .. p.name, p.name, capTime, team, p.icon and { poi = p.icon } or 134420, team)
+                if a and first then a.atMost = true end
             else
                 StopBar("cap:" .. p.name) -- taken, or defended
             end
@@ -582,6 +643,52 @@ local function InstanceID()
 end
 
 ---------------------------------------------------------------------------
+-- BigWigs' warning "The Capping addon is missing!" (db.hideBigWigs, without Capping only)
+---------------------------------------------------------------------------
+-- BigWigs checks at PLAYER_ENTERING_WORLD, before or after us: its option must already be off then. It is switched
+-- off when a battleground pops (the entry follows), or at login / reload inside one, and put back 10 s after the
+-- arrival, or when the pop is gone. db.bwWas remembers that it was on, also through a logout in between. A raid
+-- entered in that time would miss BigWigs' warning for a missing module; outside it nothing of BigWigs changes.
+local bwHoldUntil, bwPopped = 0, false -- bwPopped: a pop taken, the arrival not seen yet (the queue says "active" before it)
+local function BigWigsWarning()
+    if not db then return end
+    local profile = BigWigsProfile()
+    if not profile then return end
+    local hold = false
+    if db.hideBigWigs and not CappingLoaded() then
+        local confirm, entered = false, false
+        if GetBattlefieldStatus then
+            for queueId = 1, 10 do
+                local status = W.Safe(GetBattlefieldStatus(queueId))
+                if status == "confirm" then confirm = true elseif status == "active" then entered = true end
+            end
+        end
+        if confirm then bwPopped = true elseif not entered then bwPopped = false end
+        hold = confirm or (bwPopped and entered) or GetTime() < bwHoldUntil
+    end
+    if hold then
+        if profile.showZoneMessages then db.bwWas = true; profile.showZoneMessages = false end
+    elseif db.bwWas then
+        db.bwWas = nil
+        profile.showZoneMessages = true
+    end
+end
+local function BigWigsArrival()
+    bwPopped = false
+    if InstanceID() then
+        bwHoldUntil = GetTime() + 10
+        W.After(10.5, BigWigsWarning)
+    else
+        bwHoldUntil = 0 -- out of the battleground: nothing left to hide
+    end
+    BigWigsWarning()
+end
+W.OnReady(BigWigsArrival)
+W.On("PLAYER_LOGIN", BigWigsArrival)
+W.On("PLAYER_ENTERING_WORLD", BigWigsArrival)
+W.On("UPDATE_BATTLEFIELD_STATUS", BigWigsWarning)
+
+---------------------------------------------------------------------------
 -- Gates, flag respawn, queue (left to Capping when it is loaded)
 ---------------------------------------------------------------------------
 -- each of these bars has its own checkbox (db.queue, db.flag), the capture box does not switch them off
@@ -596,9 +703,11 @@ W.On("START_TIMER", function(timerType, timeSeconds)
     -- (once now, once right after in case Blizzard's handler runs after ours)
     local function HideBlizzardTimer()
         if TimerTracker and type(TimerTracker.timerList) == "table" then
-            for _, timer in ipairs(TimerTracker.timerList) do
-                if timer.bar then timer.bar:Hide() end
-            end
+            pcall(function() -- Blizzard's own list and frames: never an error out of here
+                for _, timer in ipairs(TimerTracker.timerList) do
+                    if timer.bar then timer.bar:Hide() end
+                end
+            end)
         end
     end
     HideBlizzardTimer()
@@ -610,12 +719,17 @@ W.On("START_TIMER", function(timerType, timeSeconds)
     end
 end)
 
+-- One bar for a capture, whichever source sees it first (the battleground line, or the score going up)
+local function StartFlagBar()
+    local a = active.flag
+    if a and GetTime() - (a.ends - a.total) < 5 then return end
+    StartBar("flag", L("Flag respawns"), ZONE_FLAG[InstanceID() or 0] or FLAG_RESPAWN, "other", 134420) -- INV_Misc_Rune_07
+end
+
 local function FlagMessage(text)
     text = W.Safe(text)
     if not Extras() or not db.flag or type(text) ~= "string" or not InstanceID() then return end
-    if text:find(CAPTURED, 1, true) then
-        StartBar("flag", L("Flag respawns"), FLAG_RESPAWN, "other", 134420) -- INV_Misc_Rune_07
-    end
+    if text:find(CAPTURED, 1, true) then StartFlagBar() end
 end
 W.On("CHAT_MSG_BG_SYSTEM_HORDE", FlagMessage)
 W.On("CHAT_MSG_BG_SYSTEM_ALLIANCE", FlagMessage)
@@ -711,10 +825,10 @@ local function FindScoreWidgets()
     local setID = UI.GetTopCenterWidgetSetID()
     local ok, widgets = pcall(UI.GetAllWidgetsBySetID, setID)
     if not ok or type(widgets) ~= "table" then return nil end
-    table.sort(widgets, function(a, b) return (a.orderIndex or 0) < (b.orderIndex or 0) end)
+    if not pcall(table.sort, widgets, function(a, b) return (W.Safe(a.orderIndex) or 0) < (W.Safe(b.orderIndex) or 0) end) then return nil end
     local texts = {}
     for _, w in ipairs(widgets) do
-        local id = w.widgetID
+        local id = W.Safe(w.widgetID)
         if UI.GetDoubleStatusBarWidgetVisualizationInfo then
             local okD, d = pcall(UI.GetDoubleStatusBarWidgetVisualizationInfo, id)
             if okD and d and W.Safe(d.leftBarMax) and W.Safe(d.rightBarMax) then return { kind = "double", id = id } end
@@ -822,6 +936,47 @@ end
 
 local winEv = W.On("UPDATE_UI_WIDGET", UpdateWin, nil, true)
 
+-- The flag's respawn from the score, in any language: Warsong's two flag counters going up by one, Darkspear's
+-- score going up by a flag's worth in one step. Every change of those counters is read (a skipped one would add two
+-- steps of bases together). On only in such a battleground, with the flag bar wanted.
+local flagZone, flagScores = nil, {}
+local function FlagScore(widget)
+    if not db or not db.flag then return end
+    local id = type(widget) == "table" and W.Safe(widget.widgetID) or nil
+    local counters = FLAG_COUNTERS[flagZone or 0]
+    if counters then
+        local UI = C_UIWidgetManager
+        for i = 1, 2 do
+            if id == counters[i] and UI and UI.GetIconAndTextWidgetVisualizationInfo then
+                local ok, t = pcall(UI.GetIconAndTextWidgetVisualizationInfo, id)
+                local text = ok and t and W.Safe(t.text)
+                local score = type(text) == "string" and #text <= 40 and tonumber(text:match("^%D*(%d+)"))
+                if score then
+                    if flagScores[i] and score > flagScores[i] then StartFlagBar() end
+                    flagScores[i] = score
+                end
+            end
+        end
+        return
+    end
+    local jump = FLAG_JUMP[flagZone or 0]
+    local sw = scoreWidgets -- another widget than the score's: nothing to read
+    if not jump or (sw and ((sw.kind == "double" and id ~= sw.id) or (sw.kind == "text" and id ~= sw.ids[1] and id ~= sw.ids[2]))) then return end
+    local a, h, max = ReadScores()
+    if not a then return end
+    local pa, ph = flagScores[1], flagScores[2]
+    flagScores[1], flagScores[2] = a, h
+    if pa and ph and (a - pa > jump or h - ph > jump) and a < max and h < max then StartFlagBar() end
+end
+local flagEv = W.On("UPDATE_UI_WIDGET", FlagScore, nil, true)
+-- at the zone change, and when the flag box is ticked or unticked inside a battleground
+local function FlagZone()
+    local inBG = db and InstanceID()
+    flagZone = inBG and db.flag and Extras() and (FLAG_COUNTERS[inBG] or FLAG_JUMP[inBG]) and inBG or nil
+    wipe(flagScores)
+    W.Activate(flagEv, flagZone and true or false)
+end
+
 ---------------------------------------------------------------------------
 -- Zone
 ---------------------------------------------------------------------------
@@ -833,6 +988,7 @@ local function Zone()
     scoreWidgets, samples, winText = nil, { {}, {} }, nil
     scoreSearchAt = 0
     StopMatching("win")
+    FlagZone()
     local id = db and db.enabled and InstanceID()
     local on = id and not (CAPPING_ZONES[id] and CappingLoaded())
     W.Activate(poiEv, on and true or false)
@@ -843,6 +999,7 @@ local function Zone()
     wipe(lastIcon)
     if not on then return end
     capTime = ZONE_CAPTIME[id] or db.capTime or 60
+    zoneIcons, zonePois = ZONE_CONTESTED[id], POI_CONTESTED[id]
     POIsUpdated() -- the bases already contested; a map still the one left behind is read again at its first update
 end
 W.On("PLAYER_ENTERING_WORLD", function() if anchor then StopMatching("cap:") end; Zone() end)
@@ -917,7 +1074,7 @@ local function BuildTimers(t)
         db.queue = v
         if not v then StopMatching("queue:"); StopMatching("gates") end -- a waiting bar never ends by itself
     end):SetPoint("TOPLEFT", 12, -28)
-    W.Check(t, L("Flag respawn after a capture"), function() return db.flag end, function(v) db.flag = v end):SetPoint("TOPLEFT", 12, -52)
+    W.Check(t, L("Flag respawn after a capture"), function() return db.flag end, function(v) db.flag = v; FlagZone() end):SetPoint("TOPLEFT", 12, -52)
     W.Check(t, L("BigWigs style: the bar moves to the middle for its last 5 seconds"), function() return db.emphasize end,
         function(v) db.emphasize = v end):SetPoint("TOPLEFT", 330, -28)
     W.Check(t, L("Big 5-4-3-2-1 countdown"), function() return db.bigCount end, function(v) db.bigCount = v end)
@@ -956,7 +1113,19 @@ local function BuildTimers(t)
     capping:SetPoint("TOPLEFT", 16, -234)
     capping:SetWidth(700)
     capping:SetJustifyH("LEFT")
-    t:HookScript("OnShow", function() capping:SetShown(CappingLoaded()) end)
+    -- shown without Capping only (with it BigWigs has nothing to warn about), in the same place
+    local bigwigs = W.Check(t, L("Hide BigWigs' \"Capping is missing\" warning"),
+        function() return db.hideBigWigs end,
+        function(v) db.hideBigWigs = v; BigWigsWarning() end,
+        { L("BigWigs warns in every battleground that Capping is missing and that no timer will show: these timers replace it."),
+          L("Done by switching off BigWigs' \"Show zone messages\" from the moment a battleground pops until you are inside, then putting it back: its warning for a missing raid module is kept.") })
+    bigwigs:SetPoint("TOPLEFT", 12, -234)
+    local function Shown()
+        capping:SetShown(CappingLoaded())
+        bigwigs:SetShown(not CappingLoaded() and BigWigsProfile() ~= nil)
+    end
+    t:HookScript("OnShow", Shown)
+    Shown()
 end
 
 -- Capping's appearance options: lists (W.Cycle), check boxes, one color square per color, a reset

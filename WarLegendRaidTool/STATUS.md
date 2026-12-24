@@ -3,6 +3,171 @@
 État du travail, mis à jour à la fin de chaque session (voir `AGENTS.md`). Le plus récent en haut.
 Pas dans le zip des releases.
 
+## 24/12 : version 1.41.68 publiée (tag `v1.41.68`)
+
+- Contenu : les entrées du 21 au 24/12 ci-dessous (rôles soigneur / tank déduits, lot Capping, alerte BigWigs, cimetière,
+  ~30 gardes contre les erreurs Lua en CdB). **Verrou de release levé par l utilisateur pour cette version** (demande
+  « si ça concerne WLRT push release », puis choix « Publier la 1.41.68 », 24/12) ; **rien testé en jeu**.
+- Hors dépôt, pas publié : 2 `assert` de TSM corrigés dans le dossier du jeu (fork de l utilisateur, non commité).
+- Vu sans y toucher : un worktree `.claude/worktrees/veille-1.60.2.71567` (veille d une autre session).
+
+## 24/12 (suite) : erreurs Lua en CdB, relecture ligne par ligne par 4 lecteurs, ~30 gardes (pas commité)
+
+Demande : « lis toutes les lignes suspectes, règle les erreurs Lua en BG ». Aucune erreur nouvelle au journal (dernier
+jeu le 23/12) : ce sont des corrections préventives, **aucune confirmée en jeu**. Lu en entier : tout
+`WarLegendRaidTool_PvP` (Main, Mainframe, PlayerButton, Data, Helpers, FlagCarrier, RoleInspect, 15 modules), GYTimer,
+PvP.lua, CooldownText ; CapTimers 150-1065, DoesItDie 200-1566, AuraTracker 120-539 ; le reste du cœur par gestionnaire.
+**Pas lu** : ItemLevels / LootTriage (infobulles, sacs), Transports, RaidGroups, RaidInspect, ReadyCheck, libs.
+- **À savoir** : `Data.SafeCall` avale toute erreur contenant « secret » : en CdB ces erreurs sont muettes mais
+  coupent le gestionnaire (d où un journal vide avec des cadres qui peuvent rester vides).
+- **PvP/Main.lua** : champs du tableau des scores (`SecretInActivePvPMatch`) comparés bruts (faction, nom, classe),
+  `GetUnitName` sous pcall (le jeu lève l erreur dans son propre code sur Forever), compteurs d équipe et de lignes,
+  chef / assistant (`plainFlag`), tableau des scores affiché, `HookScript` sous pcall, file d après-combat (une
+  entrée qui échoue ne bloque plus ni ne rejoue la liste), `RestoreRaidFrames` différé en combat.
+- **PvP cadres** : `OnDragStop` sans réglages / sans bord, tri par classe inconnue (`or 99`), boucle des spés de Data.
+- **PvP modules** : Dispel (unité secrète comme clé, `IsShown`), CastBar (durée par `type()` + pcall), NativeAuras
+  (Show / Hide / SetSize / SetPoint par `Try`), SpecClass (classe nil), Objective (taille 0), HealthBar (nil).
+- **Cœur** : CapTimers (liste des points sous pcall + `W.Safe(id)`, minuteur Blizzard sous pcall, widgets),
+  GYTimer:61, Lib (chef / assistant), BGStats, DoesItDie (castGUID, plaque, école), LootCouncil, AuraTracker (ordre).
+- **Pour situer la prochaine fois** : `Core.lua` `Raise(label, err)` : une erreur sans « .lua: » dans son texte
+  reçoit le nom du gestionnaire. Le x56142 du 28/11 reste **non situé** (pile vide, au moins 94 min à 10 / s, aucun
+  correctif entre le 16/11 et le 04/12 ne l explique ; candidats gardés : la liste des points de carte, le conteneur
+  d auras du jeu montré par `NA.SetUnit`).
+- **Non fait** : `ClickCastFrames` écrit en combat avec Clique (PlayerButton 547-554) ; `CrowdControl:76` qui
+  rappelle `NA.SetUnit` sans changement ; `MoveFrames` (crochet SetPoint sans test de combat, cadres non protégés) ;
+  `SafeCall` laissé tel quel. Barres d action (`ActionButton.lua:891`) : rien dans nos addons n y touche.
+- **Vérifié (banc)** : check 0 ; smoke 0 erreur (109 / 109, 112 / 112) ; --bg 73 / 73 ; --open-world 51 / 51 ;
+  wow-api 0 nouveau.
+- **À tester en jeu** : un CdB complet, puis `/wl bugs` ; cadres ennemis remplis ; barres d incantation ennemies.
+
+## 24/12 : audit des erreurs Lua (rien à corriger, rien codé)
+
+- **En jeu (`forever-report --all`, journaux écrits le 23/12)** : 0 erreur de nos addons depuis le 04/12 sur les deux
+  comptes, sessions des 22 et 23/12 comprises (dont un CdB le 23/12, avec le code non commité copié depuis le 21/12).
+  Avant le 04/12 (`--since all`) : 18 erreurs, la plus récente du 28/11, toutes déjà connues (voir plus bas le
+  x56142 « iterate a table… tainted », pile vide, jamais revu depuis).
+- **Autres addons** : `ActionButton.lua:891 SetCooldown` secret x6386 le 22/12 (pile 100 % Blizzard, aucun addon
+  nommé ; `NaowhForever_Professions` bloqué sur `MainActionBar:SetPointBase` 8 min avant dans la même session :
+  suspect, pas prouvé) ; VulcanProbe x5201 et x49 (nombre secret, 13/12) ; CraftersJournal, MoneyLooter, TSM.
+- **Audit** : 1 `LayerSwap` WHISPER d un inconnu refusé (normal).
+- **Bancs** : check 0 ; hook-check rien ; smoke 0 erreur Lua (109 / 109, 112 / 112) ; --bg 73 / 73 ;
+  --open-world 51 / 51 ; wow-api 0 nouveau.
+- **Suite (demande « corrige tout ça »)** : `forever-report` corrigé (« (no end saved) », mémoire « ? »). Autres
+  addons : VulcanProbe n est plus installé ; MoneyLooter (maj du 21/12) et CraftersJournal (maj du 22/12) ont déjà
+  leur garde `issecretvalue`. TSM (fork de l utilisateur, dossier du jeu, **pas commité**) : 2 `assert` remplacés
+  (`Banking/Core.lua` banque de guilde, `Auction/Classes/Scanner.lua` annulation d enchère), syntaxe vérifiée
+  (luaparse), pas testé en jeu. Pas corrigeable ici : SetCooldown des barres d action, teintes de Naowh /
+  ShortestPath / WaylaidCost, « constant table overflow » du fichier sauvegardé de TSM (8 et 14 Mo).
+
+## 22/12 : lien BigWigs ↔ Capping : une case pour couper l alerte (pas commité, pas publié)
+
+Lu dans BigWigs v431.2 installé (`Loader.lua:1980-2073`) ; Capping ne cite jamais BigWigs. Seul lien : en CdB d une
+liste (30, 529, 489, 2997…), si `GetAddOnInfo("Capping")` dit MISSING et que `profile.showZoneMessages` est vrai
+(défaut), BigWigs affiche fenêtre + alerte de raid 20 s + ligne de chat « L addon Capping est manquant ! Aucun timers
+ne sera affiché ». Faux chez nous. La fenêtre, l alerte et la ligne passent par des locales de BigWigs : pas de
+coupure ciblée possible.
+- **Fait le 23/12** (demande : « que BigWigs n affiche plus le message ») : `CapTimers.lua`, `db.hideBigWigs` (vrai
+  d origine, case dans l onglet Chronos, visible sans Capping et avec `BigWigsLoader.db`). Coupure ciblée dans le
+  temps : `profile.showZoneMessages` de BigWigs passe à faux quand un CdB est prêt (« confirm »), reste faux entre
+  l acceptation et l arrivée (« active » arrive avant `PLAYER_ENTERING_WORLD` : trouvé par le banc), puis 10 s
+  après l arrivée ; remis à vrai ensuite, ou dès que le CdB proposé disparaît. Aussi à la connexion / au /reload
+  dans un CdB. `db.bwWas` retient qu il était vrai (y compris si on se déconnecte entre-temps). Un réglage que
+  l utilisateur a lui-même mis à faux dans BigWigs n est jamais remis à vrai. L alerte des modules de raid est
+  gardée (sauf raid rejoint pendant qu un CdB est proposé). La première version du 22/12 (case qui décochait le
+  réglage pour de bon) est remplacée.
+- **Vérifié (banc)** : check.js 0 problème ; smoke --quiet sans problème ; smoke --bg 73 / 73 (3 contrôles
+  `[7g bigwigs]`) ; wow-api check 0 nouveau.
+- **NON VÉRIFIÉ en jeu** : que la fenêtre de BigWigs ne revient plus ; l ordre réel des événements à l entrée ; le
+  cas du /reload dans un CdB (suppose `GetInstanceInfo` juste à `PLAYER_LOGIN`).
+
+## 21/12 : « lot sûr » de Capping intégré (affichage seul, pas commité, pas publié)
+
+Fichiers : `CapTimers.lua`, `GYTimer.lua`, `tools/smoke/battleground.lua`. Données reprises de Capping 12.1.34
+(aucun code). **Aucun chiffre vérifié en jeu.**
+- **Sombrelance (2997)** : `ZONE_CONTESTED` (147/149, 152/154, 218/219, propres à cette zone) ; drapeau 23 s sur un
+  saut de score > 65 (`FLAG_JUMP`, lu à chaque `UPDATE_UI_WIDGET`, sans le frein d 1 s de l estimateur).
+- **Alterac (30)** : `POI_CONTESTED` (30 ID de points) demandé avant l icône, les indices d icône restent en secours ;
+  301 s. Par ID seulement sur un changement, jamais au premier regard (Capping fait pareil, `Core.lua:2731` : la
+  table a un ID par camp pour chaque tour, certains ne sont peut-être pas des assauts). Le secours par icône est gardé
+  malgré la remarque du relecteur : si les ID de Forever ne sont pas ceux de la table, Alterac n aurait plus aucune
+  barre. Clé de changement « icône:ID » seulement là où une table d ID existe.
+- **Arrivée en cours de match** : barre gardée (retour du 16/11, 1.41.66), temps précédé de « < » (`a.atMost`).
+  Capping, lui, n affiche plus rien dans ce cas : écart voulu.
+- **Goulet (489, 2106)** : compteurs 1891 / 1892 qui montent = barre 11 s ; le texte reste la 2e source, une seule
+  barre (pas relancée avant 5 s). `ZONE_FLAG` donne la durée par zone (12 s ailleurs).
+- **Cimetière** : vague 31,5 s ; valeur du jeu + 0,5 s, recalage seulement au-delà d 1 s d écart ; 1re vague à
+  l état de match 3 + 1,5 s (si vu avant le départ) ; vague vue quand 2 alliés (4 si plus de 15 joueurs) reviennent à
+  la vie en 1,5 s (`UNIT_HEALTH` sur 10 cadres à part, actifs en CdB seulement) ; `PLAYER_UNGHOST` seulement à
+  moins de 2 s de la vague attendue ; `db.measured` = durée mesurée entre deux vagues vues, affichée dans l onglet.
+- **Pas fait** : barre du drapeau lâché au Goulet (12 s, la plus risquée en faux départs) ; 2997 dans
+  `CAPPING_ZONES` / `ESTIMATOR_ZONES` (un Capping plus ancien n afficherait rien à Sombrelance) : avec Capping
+  12.1.34 chargé, les barres de capture de Sombrelance sont donc en double. Mines, buffs de boss, auto-rendu : non.
+- **Relecture (wow-reviewer) corrigée** : case « drapeau » prise en compte tout de suite en CdB (`FlagZone`) ; module
+  éteint = cadres `UNIT_HEALTH` désinscrits (`OnModuleSwitch`) ; le test garde la vraie vague ; mesure gardée
+  seulement à 2 s d une vague ; seuil 2 / 4 relu à chaque CdB. Coût `UNIT_HEALTH` au banc, 40 contre 40 :
+  106 ms pour 13 660 appels (vivant et aucun mort connu = sortie immédiate). Non repris : un soigneur déduit du
+  tableau des scores passe devant un « ni l un ni l autre » lu aux talents.
+- **Vérifié (banc)** : check.js 0 problème ; smoke --quiet sans problème (2 passes) ; smoke --bg 70 / 70 ;
+  wow-api check 0 nouveau.
+- **À tester en jeu** : Sombrelance (4 bases, drapeau 23 s) ; Alterac (une tour et un cimetière attaqués, 301 s
+  juste ?) ; Goulet (barre à la capture, une seule) ; cimetière : lire « Mesuré entre deux vagues » dans l onglet
+  après un match (31,5 ou 30 ?), barre présente sans mourir.
+
+## 21/12 : Capping 12.1.34 lu en entier (3 lecteurs, rien codé) : ce qui est intégrable
+
+Capping gère maintenant Forever (`isForever`, module `DarkspearIslands` chargé sur camelot seulement). Tous droits
+réservés : comportement et données seulement. **Chiffres = ce que dit sa source, aucun vérifié en jeu.**
+- **Îles Sombrelance (2997)** : icônes contestées 147/149, 152/154, 218/219 absentes de `CONTESTED` (seul 32/34 y est) ;
+  réapparition du drapeau 23 s sur un saut de score > 65 (nous 12 s sur le texte) ; 2997 absent de `CAPPING_ZONES` /
+  `ESTIMATOR_ZONES` ; widgets 7467 (score) / 7860 (bases), 2 s : 2/3/4/50, drapeau 75/85/100/200.
+- **Alterac** : Capping passe par les `areaPoiID` (30 ID) et plus par les indices d icône (la question 3/13, 8/11 contre
+  4/14, 9/12 disparaît) ; 301 s sur Forever (nous 300) ; barres des mines (POI 1099/1383/1358/1102) ; barre « NPC Buffs
+  xN » 1200 s (tours détruites 1352/1355/1380/1389 et 1362/1377/1405/1528).
+- **Premier regard sur la carte** : Capping ne lance plus de barre pleine pour une base déjà contestée (notre
+  commentaire « as Capping does » est faux pour 12.1.34).
+- **Goulet** : widgets 1891/1892, réapparition 11 s sur hausse de score (sans texte localisé), drapeau lâché 12 s.
+- **Cimetière** : vague 31,5 s (nous 30), 1re vague 1,5 s après l état de match 3, calage sur les alliés qui
+  ressuscitent ensemble (2, ou 4 au-delà de 15 joueurs, en 1,5 s) et `PLAYER_UNGHOST` : plus besoin de mourir.
+- **Arathi** : widgets 7467 / 1645, table 10/12, 10/9, 10/6, 10/3, 30/1, bases en cours comptées, barre « il vous
+  faut N bases ».
+- **Divers** : temps écoulé du match, `FlashClientIcon` au pop, timers Blizzard de type 0 seulement cachés puis
+  remis, infobulle des alliés qui ciblent un ennemi, enregistreur chronologique (POI, widgets, messages) pour trancher
+  les inconnues Forever. Rien dans Capping sur les rôles / soigneurs.
+- **Demande un oui** : rendu auto des quêtes / gossip d AV, libération auto de l esprit, boutons de porteur (unités
+  arena1/2 : Capping les utilise sur Forever, `FlagCarrier.lua` dit qu elles n existent pas : `/dump UnitExists("arena1")`).
+
+## 21/12 : rôle soigneur / tank déduit des talents inspectés (pas commité, pas publié)
+
+- **Demande** : « dans les raid frame en pvp tu affiches les healer et les tank, trouve une solution » ; précisé : cadres
+  de CdB de l addon, icône à l intérieur à gauche, inspecter les classes qui soignent (chaman, paladin, prêtre, druide)
+  et déduire de la spé ; tanks : deviner quand même.
+- **Fait** : `WarLegendRaidTool_PvP/RoleInspect.lua` (nouveau, dans le .toc après `FlagCarrier.lua`). En CdB, hors combat,
+  à portée d inspection, un `NotifyInspect` toutes les 2 s sur les alliés PRIEST / DRUID / PALADIN / SHAMAN / WARRIOR pas
+  encore lus ; à `INSPECT_READY`, `W.InspectTalents()` ; arbre principal par son nom (EN / FR) sinon par sa place
+  (ordre vanilla) : Discipline / Sacré / Restauration = HEALER, Protection (guerrier, paladin) = TANK, le reste rien
+  (druide farouche : chat ou ours, pas d icône). Gardé par GUID le temps du match, puis `GROUP_ROSTER_UPDATE(true)`.
+  `RoleOfUnit` (`Main.lua`) prend ce rôle quand le jeu ne dit ni tank ni soigneur. Mes talents : lus sans requête.
+  Pas pendant l inspection du joueur (comme `RaidInspect`). Suit la case « Rôle » des alliés. L icône reste celle de
+  `Modules/Role.lua` (haut gauche de la barre de vie, 12 px).
+- **Ennemis (demande « ajoute les ennemis », même jour)** : `RoleOfScore` (`Main.lua`) : sans rôle tank / soigneur du
+  tableau, classe qui soigne + `healingDone` >= 10 000 et > 1,5 × `damageDone` = HEALER, gardé par nom pour le match
+  (`scoreHealers`, vidé à l écran de chargement) ; totaux secrets = rien ; vaut aussi pour les alliés hors de portée
+  d inspection. Le champ « rôle » de la comparaison du tableau est ce rôle déduit (un nouveau soigneur reconstruit les
+  cadres une fois). Pas de signe pour un tank ennemi. Banc : 2 contrôles neufs (63 / 63). **Seuils choisis sans
+  donnée Forever** (10 000 / 1,5) : à ajuster après un CdB si trop tôt ou trop tard.
+- **Vérifié** : check 0, `smoke --bg` 61 / 61 (2 contrôles neufs : prêtre Sacré, prêtre Ombre, guerrier Protection par la
+  place, mage jamais demandé ; un allié muet demandé 3 fois au plus), smoke normal vert (2 passes, avant les reprises),
+  wow-api 0 nouveau, `sync.sh` 0 sauté. Relecture wow-reviewer : 2 points repris (mon rôle relu tant que mes talents ne
+  sont pas chargés ; rien demandé si les cadres alliés sont coupés) + reconstruction reportée hors combat, essais comptés
+  sur les requêtes sans réponse. **Rien testé en jeu.**
+- **Laissé** : onglet Raid Inspect ouvert en CdB = deux marches d inspection qui peuvent se gêner (3 essais perdus =
+  pas de rôle pour le match) ; un rôle du tableau des scores passe encore devant un « ni l un ni l autre » inspecté.
+- **NON VÉRIFIÉ** : que `NotifyInspect` réponde avec les talents en CdB sur Forever (RaidInspect le fait en raid) ;
+  l ordre des arbres des groupes de traits pour ces 5 classes (vu pour le voleur seulement : 13/35/0) ; les noms
+  français des arbres (sinon la place décide).
+- **À tester en jeu** : un CdB, attendre la phase de préparation près du groupe : icônes sur les soigneurs / tanks alliés
+  en quelques dizaines de secondes ; `/wl bugs` ensuite.
+
 ## Veille 04/12/2026 (builds 71091, 71139, 71309 ; Interface 16001) et version 1.41.67
 
 - **Build / Interface** : `wowf` = 1.60.1.71309 (issue 38 ; le PC a encore 71139), Interface 16001 = les .toc, rien à changer.

@@ -29,7 +29,10 @@ Read only the part about the file you are changing. The rules that always apply 
   `UPDATE_BATTLEFIELD_SCORE` (asked every 2 s, every 6 s after 3 unchanged boards: `ScoreboardSeen`, back to 2 s when the raid
   changes or at a loading screen) rebuilds nothing when the scoreboard holds the same players (name, side, class, race, spec;
   secret values never compared); `lastScoreboard` is cleared at each loading screen. The player sort reads the role order
-  once per setting (`RoleOrder`), `FindPlayerInSource` uses an index per source update. `ButtonPositioning` anchors a button
+  once per setting (`RoleOrder`), `FindPlayerInSource` uses an index per source update. `RoleInspect.lua`: the role when
+  the game gives none (Forever): allies of a class with a healing or tank tree are inspected in the battleground (out of
+  combat, in inspect range, one `NotifyInspect` per 2 s, not during the player's own inspect), main tree by name then by
+  place = HEALER / TANK kept by GUID for the match (`InspectedRole`, asked by `RoleOfUnit`), then one forced roster read. `ButtonPositioning` anchors a button
   only when its place changed and sets up 4 buttons a frame (the first scoreboard makes 40; the next ones on the next frame,
   or after the fight); `SetUpBindings` writes only the macros that changed. `GetPlayerbuttonByUnitID`: an NPC is not looked up
   by name (`NotAPlayer`), an enemy's target looks among the allies first. `Dispel`: a read fills the same lists for every

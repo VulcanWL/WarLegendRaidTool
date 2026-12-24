@@ -622,8 +622,8 @@ function W.IsGroupLead(name, channel)
     if not W.InGroup() then return channel == "LOCAL" end
     local unit = W.UnitByName(name)
     if not unit then return false end
-    if UnitIsGroupLeader and UnitIsGroupLeader(unit) then return true end
-    return UnitIsGroupAssistant and UnitIsGroupAssistant(unit) and true or false
+    if UnitIsGroupLeader and W.Safe(UnitIsGroupLeader(unit)) == true then return true end
+    return UnitIsGroupAssistant and W.Safe(UnitIsGroupAssistant(unit)) == true or false
 end
 
 ---------------------------------------------------------------------------

@@ -6,6 +6,43 @@ Releases et les tags git.
 
 ## Prochaine version
 
+## 1.41.68 (24/12/2026)
+
+### Ajouté
+- Cadres de champ de bataille (alliés) : quand le jeu ne donne aucun rôle, l'icône de soigneur ou de tank vient des
+  talents. Hors combat et à portée d'inspection, l'addon inspecte un par un les prêtres, druides, paladins, chamans et
+  guerriers du raid : arbre principal Discipline / Sacré / Restauration = soigneur, Protection = tank (un druide farouche
+  ou un prêtre Ombre n'a pas d'icône). Suit la case « Rôle » de l'onglet.
+- Cadres de champ de bataille (ennemis et alliés) : sans rôle donné par le jeu, un prêtre, druide, paladin ou chaman qui
+  a fait au moins 10 000 de soins et plus d'une fois et demie ses dégâts au tableau des scores reçoit l'icône de
+  soigneur, gardée jusqu'à la fin du match. Pas d'équivalent pour les tanks ennemis.
+- Chronos de champ de bataille, Îles Sombrelance : les assauts de la Crique, de la Tour abandonnée et des Ruines ont
+  leur barre (seul le Camp l'avait), et la barre « Réapparition du drapeau » (23 s) part quand le score monte d'un
+  drapeau, dans toutes les langues.
+- Chronos de champ de bataille, Goulet des Chanteguerre : la barre de réapparition du drapeau part aussi quand le
+  compteur de drapeaux monte, sans dépendre du texte du jeu. Elle dure 11 s (12 avant).
+- Chrono cimetière : la barre n'attend plus ta mort. Elle démarre avec le match (si tu étais là avant l'ouverture des portes), puis se recale quand
+  plusieurs alliés reviennent à la vie en même temps. L'onglet affiche la durée mesurée entre deux vagues.
+- Chronos de champ de bataille : avec BigWigs et sans Capping, l'alerte « L'addon Capping est manquant » de BigWigs
+  ne s'affiche plus en entrant en champ de bataille (ces chronos le remplacent). L'alerte de BigWigs pour un module
+  de raid manquant est gardée. Case « Masquer l'alerte "Capping est manquant" de BigWigs » dans l'onglet, cochée
+  d'origine.
+
+### Modifié
+- Chronos de champ de bataille, Alterac : une base attaquée est reconnue par son point sur la carte et plus seulement
+  par son icône ; capture en 301 s (300 avant).
+- Chronos de champ de bataille : une base déjà attaquée quand tu arrives garde sa barre, mais son temps est précédé de
+  « < » : c'est un maximum, l'assaut a commencé avant.
+- Chrono cimetière : vague de 31,5 s (30 avant), et la barre ne saute plus d'une seconde à chaque lecture.
+
+### Corrigé
+- Champs de bataille : une trentaine de protections contre les erreurs Lua, après une relecture ligne par ligne de tout
+  ce qui tourne en champ de bataille. Les valeurs que le jeu cache (noms, faction, chef de groupe, tableau des scores,
+  durées d'incantation, auras) ne peuvent plus faire échouer les cadres, les chronos ni le suivi des morts.
+- Cadres de champ de bataille : une mise à jour en attente qui échoue après un combat ne bloque plus les suivantes et
+  n'est plus rejouée après chaque combat.
+- Une erreur du jeu sans nom de fichier indique maintenant quel module de l'addon tournait.
+
 ## 1.41.67 (04/12/2026)
 
 ### Ajouté

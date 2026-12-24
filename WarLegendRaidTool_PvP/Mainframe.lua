@@ -981,18 +981,18 @@ local function CreateMainFrame(playerType)
 
 			if roleSortingNumerPlayerA and roleSortingNumerPlayerB then
 				if roleSortingNumerPlayerA == roleSortingNumerPlayerB then
-					if BlizzardsSortOrder[detailsPlayerA.PlayerClass] == BlizzardsSortOrder[detailsPlayerB.PlayerClass] then
+					if (BlizzardsSortOrder[detailsPlayerA.PlayerClass] or 99) == (BlizzardsSortOrder[detailsPlayerB.PlayerClass] or 99) then
 						if detailsPlayerA.PlayerName < detailsPlayerB.PlayerName then return true end
-					elseif BlizzardsSortOrder[detailsPlayerA.PlayerClass] < BlizzardsSortOrder[detailsPlayerB.PlayerClass] then
+					elseif (BlizzardsSortOrder[detailsPlayerA.PlayerClass] or 99) < (BlizzardsSortOrder[detailsPlayerB.PlayerClass] or 99) then
 						return true
 					end
 				elseif roleSortingNumerPlayerA < roleSortingNumerPlayerB then
 					return true
 				end
 			else
-				if BlizzardsSortOrder[detailsPlayerA.PlayerClass] == BlizzardsSortOrder[detailsPlayerB.PlayerClass] then
+				if (BlizzardsSortOrder[detailsPlayerA.PlayerClass] or 99) == (BlizzardsSortOrder[detailsPlayerB.PlayerClass] or 99) then
 					if detailsPlayerA.PlayerName < detailsPlayerB.PlayerName then return true end
-				elseif BlizzardsSortOrder[detailsPlayerA.PlayerClass] < BlizzardsSortOrder[detailsPlayerB.PlayerClass] then
+				elseif (BlizzardsSortOrder[detailsPlayerA.PlayerClass] or 99) < (BlizzardsSortOrder[detailsPlayerB.PlayerClass] or 99) then
 					return true
 				end
 			end

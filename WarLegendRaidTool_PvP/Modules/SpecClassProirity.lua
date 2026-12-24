@@ -127,7 +127,7 @@ local function attachToPlayerButton(playerButton)
 			self.SpecClassIcon:SetTexCoord(0, 1, 0, 1)
 			self.ShowsSpec = true
 		else
-			local classIconAtlas = GetClassAtlas and GetClassAtlas(playerDetails.PlayerClass)
+			local classIconAtlas = playerDetails.PlayerClass and GetClassAtlas and GetClassAtlas(playerDetails.PlayerClass)
 			if classIconAtlas then
 				self.SpecClassIcon:SetAtlas(classIconAtlas)
 			else

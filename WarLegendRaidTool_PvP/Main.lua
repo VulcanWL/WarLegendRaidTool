@@ -4,6 +4,8 @@ local AddonName = ...
 local Data = select(2, ...)
 local issecret = issecretvalue or function() return false end -- WoW Forever secret values
 local L = Data.L
+-- a yes / no answer of the game (group leader, assistant) that can be secret: true only when it plainly is
+local function plainFlag(v) return not issecret(v) and v == true end
 
 -- WarLegend: a text of this file shown through the core's translation (Data.L has no French for it)
 if WLRT and WLRT.AddFR then
@@ -1218,8 +1220,8 @@ do
 			PlayerName = self:GetReadableUnitName("player") or UnitName("player"),
 			FirstName = UnitName("player"),
 			PlayerClass = select(2, UnitClass("player")),
-			isGroupLeader = UnitIsGroupLeader("player"),
-			isGroupAssistant = UnitIsGroupAssistant("player"),
+			isGroupLeader = plainFlag(UnitIsGroupLeader("player")),
+			isGroupAssistant = plainFlag(UnitIsGroupAssistant("player")),
 			unit = "player",
 			GUID = UnitGUID("player")
 		}
@@ -1240,7 +1242,7 @@ do
 
 
 		if PVPMatchScoreboard then -- for TBCC, IsTBCC
-			PVPMatchScoreboard:HookScript("OnHide", PVPMatchScoreboard_OnHide)
+			pcall(PVPMatchScoreboard.HookScript, PVPMatchScoreboard, "OnHide", PVPMatchScoreboard_OnHide) -- can be refused ("blocked by secret aspects")
 		end
 
 		--DBObjectLib:ResetProfile(noChildren, noCallbacks)
@@ -1330,8 +1332,9 @@ end
 -- readable name of a unit, nil when it is secret
 function WarLegendPvP:GetReadableUnitName(unitID)
 	-- issecret first: whether a secret value can even be tested (if v then) is not known on Forever (10/11: == nil can)
-	local uName = GetUnitName(unitID, true)
-	if not issecret(uName) and uName then return uName end
+	-- pcall: on Forever the game builds "First Surname" itself and raises inside its own code when a part is secret
+	local ok, uName = pcall(GetUnitName, unitID, true)
+	if ok and not issecret(uName) and uName then return uName end
 	local guid = UnitGUID(unitID)
 	if not issecret(guid) and guid then
 		return nameFromGUID(guid)
@@ -1429,7 +1432,7 @@ function WarLegendPvP:GetPlayerbuttonByGUID(GUID)
 end
 
 function WarLegendPvP:HandleTargetChanged(newTarget)
-	self:Debug("playerButton target", GetUnitName("target", true))
+	self:Debug("playerButton target")
 	if WarLegendPvP.currentTarget then
 
 		WarLegendPvP.currentTarget:UpdateEnemyUnitID("Target", false)
@@ -1547,12 +1550,14 @@ end
 
 function WarLegendPvP:PLAYER_REGEN_ENABLED()
 	--Check if there are any outstanding updates that have been hold back due to being in combat
-	for i = 1, #self.PendingUpdates do
-		local tbl = self.PendingUpdates[i].tbl
-		local funcName = self.PendingUpdates[i].funcName
-		tbl[funcName](tbl)
+	-- the list is taken first and each update runs on its own: one that fails no longer stops the others, nor keeps
+	-- the whole list to be played (and to fail) again after every fight
+	local pending = self.PendingUpdates
+	self.PendingUpdates = {}
+	for i = 1, #pending do
+		local tbl, funcName = pending[i].tbl, pending[i].funcName
+		if type(tbl) == "table" and type(tbl[funcName]) == "function" then Data.SafeCall(tbl[funcName], tbl) end
 	end
-	wipe(self.PendingUpdates)
 end
 
 function WarLegendPvP:PLAYER_REGEN_DISABLED()
@@ -1645,6 +1650,7 @@ end
 
 -- WarLegend: the module switched off in Settings > Modules: the raid frames back (out of combat, Core sees to it)
 function WarLegendPvP:RestoreRaidFrames()
+	if InCombatLockdown() then return self:QueueForUpdateAfterCombat(self, "RestoreRaidFrames") end
 	setEllesmereRaidFramesHidden(false)
 	restoreShowRaidFrameCVar()
 end
@@ -1695,16 +1701,38 @@ end
 -- from UnitGroupRolesAssigned.
 local ROLE_FLAGS = { [2] = "TANK", [4] = "HEALER", [8] = "DAMAGER" }
 local ROLE_NAMES = { TANK = "TANK", HEALER = "HEALER", DAMAGER = "DAMAGER" }
+-- When the scoreboard names no role (Forever), a healer is read from its totals: a class that can heal, at least
+-- HEALER_MIN healing done and more than HEALER_RATIO times its damage. Kept for the match once seen (by name: the
+-- totals move at each read, the frames must not be built again around the threshold); secret totals give nothing.
+-- No such sign for a tank. Both sides: an enemy has no unit to inspect (RoleInspect.lua does the allies).
+local HEALER_CLASSES = { PRIEST = true, DRUID = true, PALADIN = true, SHAMAN = true }
+local HEALER_MIN, HEALER_RATIO = 10000, 1.5
+local scoreHealers = {}
 function WarLegendPvP.RoleOfScore(score)
-	local flag = score and score.roleAssigned
-	if issecret(flag) or flag == nil then return nil end
-	return ROLE_FLAGS[flag]
+	if not score then return nil end
+	local flag = score.roleAssigned
+	local role = not issecret(flag) and flag ~= nil and ROLE_FLAGS[flag] or nil
+	if role == "TANK" or role == "HEALER" then return role end
+	local name, class = score.name, score.classToken
+	if issecret(name) or issecret(class) or type(name) ~= "string" or not HEALER_CLASSES[class or ""] then return role end
+	if scoreHealers[name] then return "HEALER" end
+	local healing, damage = score.healingDone, score.damageDone
+	if issecret(healing) or issecret(damage) or type(healing) ~= "number" or type(damage) ~= "number" then return role end
+	if healing >= HEALER_MIN and healing > damage * HEALER_RATIO then
+		scoreHealers[name] = true
+		return "HEALER"
+	end
+	return role
 end
 function WarLegendPvP.RoleOfUnit(unitID)
-	if not UnitGroupRolesAssigned then return nil end
-	local role = UnitGroupRolesAssigned(unitID)
-	if issecret(role) or role == nil then return nil end
-	return ROLE_NAMES[role]
+	local role = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unitID)
+	if issecret(role) then return nil end
+	role = role and ROLE_NAMES[role] or nil
+	-- the game names neither a tank nor a healer (Forever in a battleground): the talents read by RoleInspect.lua
+	if role ~= "TANK" and role ~= "HEALER" and WarLegendPvP.InspectedRole then
+		role = WarLegendPvP.InspectedRole(unitID) or role
+	end
+	return role
 end
 
 local function parseBattlefieldScore(index)
@@ -1749,8 +1777,7 @@ local function parseBattlefieldScore(index)
 			iconName	string
 
  		]]
-		if not scoreInfo then return end
-		if type(scoreInfo) ~= "table" then return end
+		if issecret(scoreInfo) or type(scoreInfo) ~= "table" then return end
 		result = scoreInfo
 	else
 		local _, name, faction, race, classToken, specName
@@ -1809,24 +1836,25 @@ function WarLegendPvP:UPDATE_BATTLEFIELD_SCORE()
 	self:Debug("numEnemies:", numEnemies)
 	self:Debug("numAllies:", numAllies)
 
-	if numEnemies then
+	if not issecret(numEnemies) and type(numEnemies) == "number" then
 		self.Enemies:SetRealPlayerCount(numEnemies)
 	end
 
-	if numAllies then
+	if not issecret(numAllies) and type(numAllies) == "number" then
 		self.Allies:SetRealPlayerCount(numAllies)
 	end
 
 	-- WarLegend (audit M8): Blizzard's scoreboard filters the API by the faction tab the player looks at
 	-- (SetBattlefieldScoreFaction, tab 1 = all): a filtered board would remove the other side's rows; the whole one is
 	-- asked for again when the board closes (PVPMatchScoreboard_OnHide)
-	if PVPMatchScoreboard and PVPMatchScoreboard.IsShown and PVPMatchScoreboard:IsShown()
-		and PVPMatchScoreboard.selectedTab and PVPMatchScoreboard.selectedTab ~= 1 then
-		return
+	if PVPMatchScoreboard and PVPMatchScoreboard.IsShown then
+		local shown, tab = PVPMatchScoreboard:IsShown(), PVPMatchScoreboard.selectedTab
+		if not issecret(shown) and shown and not issecret(tab) and tab and tab ~= 1 then return end
 	end
 
 	local battlefieldScores = {}
 	local numScores = GetNumBattlefieldScores()
+	if issecret(numScores) or type(numScores) ~= "number" then return end
 	self:Debug("numScores", numScores)
 	local secretNames = 0
 	for i = 1, numScores do
@@ -1852,7 +1880,7 @@ function WarLegendPvP:UPDATE_BATTLEFIELD_SCORE()
 		local name = score.name
 		local faction = score.faction
 
-		if faction == self.EnemyFaction then -- the cheap test first (80 entries every 2 s)
+		if not issecret(faction) and faction == self.EnemyFaction then -- the cheap test first (80 entries every 2 s)
 			myNames = myNames or self:UserNameSet()
 			local normalized = normalizeName(name)
 			if normalized and myNames[normalized] then self:SetAllyFaction(self.EnemyFaction) end
@@ -1868,7 +1896,8 @@ function WarLegendPvP:UPDATE_BATTLEFIELD_SCORE()
 		local score = battlefieldScores[i]
 		fields[n + 1], fields[n + 2], fields[n + 3] = plainValue(score.name), plainValue(score.faction), plainValue(score.classToken)
 		fields[n + 4], fields[n + 5] = plainValue(score.raceName), plainValue(score.talentSpec)
-		fields[n + 6] = plainValue(score.roleAssigned) -- (the role icon follows it)
+		-- (the role icon follows it; with the healer read from the totals, so that a new one builds the frames again)
+		fields[n + 6] = WarLegendPvP.RoleOfScore(score) or plainValue(score.roleAssigned)
 		n = n + 6
 	end
 	n = n + 1
@@ -1895,7 +1924,8 @@ function WarLegendPvP:UPDATE_BATTLEFIELD_SCORE()
 		local classToken = score.classToken
 
 		local t
-		if faction and name and classToken then
+		-- a field kept secret by the game (SecretInActivePvPMatch): that row is left out, not an error for the whole board
+		if not issecret(faction) and not issecret(name) and not issecret(classToken) and faction and name and classToken then
 			if faction == self.EnemyFaction then
 				t = WarLegendPvP.Enemies
 			else
@@ -2006,14 +2036,14 @@ function WarLegendPvP:GROUP_ROSTER_UPDATE(force)
 			local classToken = select(2, UnitClass(unitID))
 
 			if not issecret(classToken) and name and classToken then
-				self.Allies:AddGroupMember(name, UnitIsGroupLeader(unitID), UnitIsGroupAssistant(unitID), classToken,
+				self.Allies:AddGroupMember(name, plainFlag(UnitIsGroupLeader(unitID)), plainFlag(UnitIsGroupAssistant(unitID)), classToken,
 					unitID)
 			end
 		end
 	end
 
-	self.UserDetails.isGroupLeader = UnitIsGroupLeader("player")
-	self.UserDetails.isGroupAssistant = UnitIsGroupAssistant("player")
+	self.UserDetails.isGroupLeader = plainFlag(UnitIsGroupLeader("player"))
+	self.UserDetails.isGroupAssistant = plainFlag(UnitIsGroupAssistant("player"))
 	self.Allies:AddGroupMember(self.UserDetails.PlayerName, self.UserDetails.isGroupLeader,
 		self.UserDetails.isGroupAssistant, self.UserDetails.PlayerClass, "player")
 	self.Allies:AfterPlayerSourceUpdate()
@@ -2036,6 +2066,7 @@ function WarLegendPvP:PLAYER_ENTERING_WORLD()
 
 	self.Enemies:RemoveAllPlayersFromAllSources()
 	self.Allies:RemoveAllPlayersFromSource(self.consts.PlayerSources.Scoreboard)
+	wipe(scoreHealers) -- (the healers read from the totals of the match left)
 	-- WarLegend: the kept roles are those of the match left (my own button and the allies of my group stay)
 	for _, playerButton in pairs(self.Allies.Players) do
 		if playerButton.PlayerDetails then playerButton.PlayerDetails.PlayerRole = nil end
